@@ -196,7 +196,8 @@ Right-click a branch with a PR to copy its URL.
 | `sourcestudio.commits.alignText` | `false` | Line up commit text after the widest part of the graph, instead of right after each row's own lanes |
 | `sourcestudio.commits.showTags` | `true` | Show tag labels in the Commits view (also the tag button in its title bar) |
 | `sourcestudio.commits.refLabels` | `selected` | Label only the shown branches and their upstreams, or `all` to label every branch |
-| `sourcestudio.commits.columns.author` | `true` | Show the author name in the Commits view (also the person button in its title bar) |
+| `sourcestudio.commits.authorStyle` | `avatar` | Show authors as a picture (GitHub avatar, else initials), their name, or both |
+| `sourcestudio.commits.columns.author` | `true` | Show the author column in the Commits view. The author button in its title bar cycles through pictures, names and hidden |
 | `sourcestudio.commits.columns.date` | `true` | Show the commit age in the Commits view (hover for the full date) |
 | `sourcestudio.commits.columns.sha` | `true` | Show the short commit hash in the Commits view |
 | `sourcestudio.commit.templateFiles` | `.gitmessage`, `pull_request_template.md`, … | Commit-template files to try, relative to the repo root |

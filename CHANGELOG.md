@@ -17,7 +17,8 @@
 - Commits view: choose which branches to show, like VS Code's Graph view, with the branch button in the title bar or `b`: All, Auto (the checked-out branch), or any mix of local and remote branches. The choice is remembered per repository and shown after the panel title; `a` still toggles all branches
 - Commits view: branch labels are limited to the branches shown and their upstreams; set `sourcestudio.commits.refLabels` to `all` to label every branch, as before
 - Commits view: a tag button in the title bar shows or hides tag labels (`sourcestudio.commits.showTags`)
-- Commits view: a person button in the title bar shows or hides the author column (`sourcestudio.commits.columns.author`)
+- Commits view: an author button in the title bar cycles the author column through pictures, names and hidden (`sourcestudio.commits.authorStyle`, `sourcestudio.commits.columns.author`)
+- Commits view: authors show as a picture, with their name on hover: their GitHub avatar when the repository is on GitHub and you're signed in, otherwise their initials on a colour of their own. `sourcestudio.commits.authorStyle` switches to the name, or both
 - Commits view: `origin/HEAD` (any remote's HEAD) is never labelled, even with All branches
 - Commits view: each row's labels and subject start right after that row's own graph lanes, next to its dot, instead of after the widest part of the graph; `sourcestudio.commits.alignText` brings back the single column
 - Commits view: the graph is redrawn after VS Code's Graph view, with narrower lanes, thin rails with rounded corners, a thick ring for the checked-out commit, a thin ring for unpushed commits and a ring with a dot for merges

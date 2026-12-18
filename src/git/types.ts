@@ -137,6 +137,8 @@ export interface Commit {
   sha: string;
   parents: string[];
   author: string;
+  /** Author email, used to look up an avatar. */
+  email: string;
   /** Unix seconds. */
   date: number;
   /** Refs pointing at this commit, from `%D` with `--decorate=full`. */

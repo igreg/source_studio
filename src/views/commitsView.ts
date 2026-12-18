@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { GRAPH_CURRENT, GRAPH_UPSTREAM, GraphColor, layoutGraph } from '../git/graph';
+import { GitHubService } from '../github/githubService';
 import { GitRepository } from '../git/repository';
 import { Commit } from '../git/types';
 import { RepoManager } from '../model/repoManager';
@@ -14,6 +15,8 @@ interface Columns {
   sha: boolean;
   /** Line up every row's text after the widest part of the graph, instead of right after that row's own lanes. */
   alignText: boolean;
+  /** How the author column shows the author: their name, a picture (GitHub avatar, else initials), or both. */
+  authorStyle: 'name' | 'avatar' | 'both';
 }
 
 /**
@@ -35,8 +38,14 @@ interface RefItem extends vscode.QuickPickItem {
 
 function columns(): Columns {
   const cfg = vscode.workspace.getConfiguration('sourcestudio.commits.columns');
-  const alignText = vscode.workspace.getConfiguration('sourcestudio.commits').get<boolean>('alignText', false);
-  return { author: cfg.get('author', true), date: cfg.get('date', true), sha: cfg.get('sha', true), alignText };
+  const commits = vscode.workspace.getConfiguration('sourcestudio.commits');
+  return {
+    author: cfg.get('author', true),
+    date: cfg.get('date', true),
+    sha: cfg.get('sha', true),
+    alignText: commits.get<boolean>('alignText', false),
+    authorStyle: commits.get<Columns['authorStyle']>('authorStyle', 'avatar'),
+  };
 }
 
 /** What the webview sends back. */
@@ -65,6 +74,7 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
   constructor(
     private readonly repos: RepoManager,
+    private readonly github: GitHubService,
     private readonly extensionUri: vscode.Uri,
   ) {
     this.disposables.push(
@@ -75,11 +85,19 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
       repos.onDidChangeStatus((r) => {
         if (r === repos.active) this.scheduleReload();
       }),
+      // After signing in to GitHub, or its data refreshing, fetch avatars not found before.
+      github.onDidChange((r) => {
+        if (r === this.repoForData) void this.loadAvatars(r);
+      }),
       onDidChangeViewTitles(() => {
         if (this.view && this.repoForData) this.view.title = viewTitle('Commits', this.repoForData);
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('sourcestudio.commits.refLabels') || e.affectsConfiguration('sourcestudio.commits.showTags')) {
+        if (
+          e.affectsConfiguration('sourcestudio.commits.refLabels') ||
+          e.affectsConfiguration('sourcestudio.commits.showTags') ||
+          e.affectsConfiguration('sourcestudio.commits.authorStyle')
+        ) {
           this.scheduleReload();
         }
         if (e.affectsConfiguration('sourcestudio.commits.columns') || e.affectsConfiguration('sourcestudio.commits.alignText')) {
@@ -299,11 +317,13 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
       more,
       width,
       columns: columns(),
+      avatars: Object.fromEntries(this.github.cachedAvatars(repo)),
       rows: rows.map((r) => ({
         sha: r.commit.sha,
         short: r.commit.sha.slice(0, 7),
         subject: r.commit.subject,
         author: r.commit.author,
+        email: r.commit.email,
         date: r.commit.date,
         refs: r.commit.refs
           // `origin/HEAD` only points at the remote's default branch, which is labelled already: never show it.
@@ -318,6 +338,17 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
         merge: r.commit.parents.length > 1,
       })),
     });
+    void this.loadAvatars(repo);
+  }
+
+  /** Fetches the GitHub avatars of the shown commits' authors, when the author column shows pictures. */
+  private async loadAvatars(repo: GitRepository): Promise<void> {
+    const cols = columns();
+    if (!cols.author || cols.authorStyle === 'name') return;
+    const avatars = await this.github.avatars(repo, this.commits);
+    if (avatars.size && repo === this.repoForData) {
+      void this.view?.webview.postMessage({ type: 'avatars', avatars: Object.fromEntries(avatars) });
+    }
   }
 
   dispose(): void {
@@ -332,7 +363,7 @@ function html(webview: vscode.Webview): string {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>
   :root { --row: 22px; --lane: 14px; }
   html, body { margin: 0; padding: 0; height: 100%; }
@@ -364,6 +395,10 @@ function html(webview: vscode.Webview): string {
   .subject { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
   .subject.unpushed { font-style: italic; }
   .meta { flex: none; opacity: 0.6; margin-left: 10px; font-size: 0.9em; }
+  .meta.author { opacity: 1; display: inline-flex; align-items: center; gap: 5px; }
+  .meta.author .name { opacity: 0.6; }
+  .avatar { flex: none; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; }
+  .avatar.initials { display: inline-flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 600; line-height: 1; color: #fff; background: hsl(var(--h) 45% 42%); }
   .sha { font-family: var(--vscode-editor-font-family); }
   .more { display: block; width: 100%; margin: 6px 0; padding: 3px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 0; cursor: pointer; }
   .empty { padding: 8px 12px; opacity: 0.7; }
@@ -386,15 +421,17 @@ function html(webview: vscode.Webview): string {
   function colour(c) { return c === ${GRAPH_CURRENT} ? CURRENT : c === ${GRAPH_UPSTREAM} ? UPSTREAM : PALETTE[c % PALETTE.length]; }
   const ROW = 22, LANE = 11;
   let rows = [], width = 0, more = false, selected = 0;
-  let columns = { author: true, date: true, sha: true, alignText: false };
+  let columns = { author: true, date: true, sha: true, alignText: false, authorStyle: 'avatar' };
+  let avatars = {};
   let selectedSha = null, selectedSubject = null;
   const wrap = document.getElementById('wrap');
 
   window.addEventListener('message', e => {
     const m = e.data;
     if (m.type === 'columns') { columns = m.columns; render(); return; }
+    if (m.type === 'avatars') { Object.assign(avatars, m.avatars); showAvatars(); return; }
     if (m.type !== 'data') return;
-    rows = m.rows; width = m.width; more = m.more; columns = m.columns;
+    rows = m.rows; width = m.width; more = m.more; columns = m.columns; Object.assign(avatars, m.avatars || {});
     // After a rewrite SHAs change; follow the commit by sha, then by subject, else keep the index.
     let i = rows.findIndex(r => r.sha === selectedSha);
     if (i < 0 && selectedSubject) i = rows.findIndex(r => r.subject === selectedSubject);
@@ -440,6 +477,62 @@ function html(webview: vscode.Webview): string {
   }
 
   function esc(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  // ---------------------------------------------------------------- authors
+
+  /** Two letters for a picture: the first and last words' initials (Ada Lovelace: AL), else one word's first two. */
+  function initials(name) {
+    const words = name.split(/[\\s._-]+/).filter(Boolean);
+    if (!words.length) return '?';
+    const first = Array.from(words[0]), last = Array.from(words[words.length - 1]);
+    return (words.length > 1 ? first[0] + last[0] : first.slice(0, 2).join('')).toUpperCase();
+  }
+
+  /** A hue from the email (or name), so each author keeps the same colour. */
+  function hue(s) {
+    let h = 0;
+    for (const ch of s) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return h % 360;
+  }
+
+  function picture(r) {
+    const key = r.email || r.author;
+    const attrs = ' data-email="' + esc(key) + '" data-initials="' + esc(initials(r.author)) + '" style="--h:' + hue(key) + '"';
+    return avatars[key]
+      ? '<img class="avatar" alt="" src="' + esc(avatars[key]) + '"' + attrs + '>'
+      : '<span class="avatar initials"' + attrs + '>' + esc(initials(r.author)) + '</span>';
+  }
+
+  function authorCell(r) {
+    if (columns.authorStyle === 'name') return '<span class="meta">' + esc(r.author) + '</span>';
+    if (columns.authorStyle === 'both') return '<span class="meta author">' + picture(r) + '<span class="name">' + esc(r.author) + '</span></span>';
+    return '<span class="meta author" title="' + esc(r.author) + '">' + picture(r) + '</span>';
+  }
+
+  /** Swaps initials for avatars that arrived after the list was drawn, without redrawing it. */
+  function showAvatars() {
+    wrap.querySelectorAll('.avatar.initials').forEach(el => {
+      const url = avatars[el.dataset.email];
+      if (!url) return;
+      const img = document.createElement('img');
+      img.className = 'avatar'; img.alt = ''; img.src = url;
+      img.dataset.email = el.dataset.email; img.dataset.initials = el.dataset.initials;
+      img.style.cssText = el.style.cssText;
+      el.replaceWith(img);
+    });
+  }
+
+  // An avatar that fails to load (offline, say) falls back to the initials.
+  wrap.addEventListener('error', e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.classList.contains('avatar')) return;
+    delete avatars[img.dataset.email];
+    const span = document.createElement('span');
+    span.className = 'avatar initials'; span.textContent = img.dataset.initials;
+    span.dataset.email = img.dataset.email; span.dataset.initials = img.dataset.initials;
+    span.style.cssText = img.style.cssText;
+    img.replaceWith(span);
+  }, true);
 
   // Local branches use the plain badge, remote branches green, other refs (such as refs/stash) a dimmed outline.
   const REF_CLASS = { head: 'ref head', branch: 'ref', remote: 'ref remote', tag: 'ref tag', other: 'ref other' };
@@ -494,7 +587,7 @@ function html(webview: vscode.Webview): string {
         + '<span class="spacer" style="width:' + indent + 'px"></span>'
         + r.refs.map(refBadge).join('')
         + '<span class="subject' + (r.unpushed ? ' unpushed' : '') + '" title="' + esc(r.subject) + '">' + esc(r.subject) + '</span>'
-        + (columns.author ? '<span class="meta">' + esc(r.author) + '</span>' : '')
+        + (columns.author ? authorCell(r) : '')
         + (columns.date ? '<span class="meta" title="' + new Date(r.date * 1000).toLocaleString() + '">' + age(r.date) + '</span>' : '')
         + (columns.sha ? '<span class="meta sha">' + r.short + '</span>' : '')
         + '</div>';

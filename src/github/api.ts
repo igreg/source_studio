@@ -67,6 +67,44 @@ export class GitHubClient {
     return (await res.json()) as T;
   }
 
+  /** GraphQL endpoint: `https://api.github.com/graphql`, or `https://host/api/graphql` on GitHub Enterprise. */
+  private get graphqlUrl(): string {
+    return this.apiUrl.endsWith('/api/v3') ? this.apiUrl.replace(/\/api\/v3$/, '/api/graphql') : `${this.apiUrl}/graphql`;
+  }
+
+  /**
+   * The GitHub avatar of each commit's author, by SHA: a URL when the author's email belongs to a GitHub account,
+   * null when it doesn't, and missing when GitHub doesn't have the commit (not pushed). Up to 100 SHAs a call.
+   */
+  async commitAvatars(owner: string, repo: string, shas: string[]): Promise<Map<string, string | null>> {
+    const valid = shas.filter((s) => /^[0-9a-f]{40}$/.test(s)).slice(0, 100);
+    const result = new Map<string, string | null>();
+    if (!valid.length) return result;
+    const fields = valid
+      .map((sha, i) => `c${i}: object(oid: "${sha}") { ... on Commit { author { user { avatarUrl(size: 40) } } } }`)
+      .join('\n');
+    const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`;
+    const res = await fetch(this.graphqlUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'source-studio-vscode',
+      },
+      body: JSON.stringify({ query, variables: { owner, name: repo } }),
+    });
+    if (!res.ok) throw new Error(`GitHub ${res.status} for commit avatars`);
+    type Node = { author?: { user?: { avatarUrl?: string } | null } | null } | null;
+    const body = (await res.json()) as { data?: { repository?: Record<string, Node> | null } };
+    const nodes = body.data?.repository;
+    if (!nodes) return result;
+    valid.forEach((sha, i) => {
+      const node = nodes[`c${i}`];
+      if (node) result.set(sha, node.author?.user?.avatarUrl ?? null);
+    });
+    return result;
+  }
+
   async defaultBranch(owner: string, repo: string): Promise<string> {
     const r = await this.get<{ default_branch: string }>(`/repos/${owner}/${repo}`);
     return r.default_branch;

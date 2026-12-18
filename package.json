@@ -198,21 +198,28 @@
 				"enablement": "!config.sourcestudio.commits.showTags"
 			},
 			{
+				"command": "sourcestudio.commits.showAuthorNames",
+				"title": "Show Author Names",
+				"category": "Source Studio",
+				"icon": "$(account)",
+				"enablement": "!config.sourcestudio.commits.columns.author || config.sourcestudio.commits.authorStyle != 'name'"
+			},
+			{
 				"command": "sourcestudio.commits.hideAuthors",
 				"title": "Hide Authors",
 				"category": "Source Studio",
-				"icon": "$(person)",
+				"icon": "$(whole-word)",
 				"enablement": "config.sourcestudio.commits.columns.author"
 			},
 			{
 				"command": "sourcestudio.commits.showAuthors",
-				"title": "Show Authors",
+				"title": "Show Author Pictures",
 				"category": "Source Studio",
 				"icon": {
 					"light": "media/author-hidden-light.svg",
 					"dark": "media/author-hidden-dark.svg"
 				},
-				"enablement": "!config.sourcestudio.commits.columns.author"
+				"enablement": "!config.sourcestudio.commits.columns.author || config.sourcestudio.commits.authorStyle != 'avatar'"
 			},
 			{
 				"command": "sourcestudio.chooseCommitsBranches",
@@ -912,8 +919,13 @@
 					"group": "navigation@1"
 				},
 				{
+					"command": "sourcestudio.commits.showAuthorNames",
+					"when": "view == sourcestudio.commits && config.sourcestudio.commits.columns.author && config.sourcestudio.commits.authorStyle == 'avatar'",
+					"group": "navigation@2"
+				},
+				{
 					"command": "sourcestudio.commits.hideAuthors",
-					"when": "view == sourcestudio.commits && config.sourcestudio.commits.columns.author",
+					"when": "view == sourcestudio.commits && config.sourcestudio.commits.columns.author && config.sourcestudio.commits.authorStyle != 'avatar'",
 					"group": "navigation@2"
 				},
 				{
@@ -1646,7 +1658,22 @@
 				"sourcestudio.commits.columns.author": {
 					"type": "boolean",
 					"default": true,
-					"description": "Show the author name column in the Commits view. Also toggled by the person button in the view's title bar."
+					"markdownDescription": "Show the author column in the Commits view, styled by `#sourcestudio.commits.authorStyle#`. The author button in the view's title bar cycles through pictures, names and hidden."
+				},
+				"sourcestudio.commits.authorStyle": {
+					"type": "string",
+					"enum": [
+						"avatar",
+						"name",
+						"both"
+					],
+					"enumDescriptions": [
+						"A picture, with the name on hover: the author's GitHub avatar, or their initials on a coloured circle",
+						"The author's name",
+						"The picture followed by the name"
+					],
+					"default": "avatar",
+					"markdownDescription": "How the Commits view's author column shows each author. GitHub avatars need a GitHub remote and sign-in (see `sourcestudio.github.enabled`); other authors get their initials."
 				},
 				"sourcestudio.commits.columns.date": {
 					"type": "boolean",
