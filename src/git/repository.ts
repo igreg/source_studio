@@ -350,6 +350,13 @@ export class GitRepository implements vscode.Disposable {
     }
   }
 
+  /** How much changed between two refs, from `git diff --shortstat`. */
+  async shortStat(from: string, to: string): Promise<{ files: number; insertions: number; deletions: number }> {
+    const { stdout } = await this.run(['diff', '--shortstat', from, to]);
+    const n = (re: RegExp) => Number(re.exec(stdout)?.[1] ?? 0);
+    return { files: n(/(\d+) files? changed/), insertions: n(/(\d+) insertions?\(\+\)/), deletions: n(/(\d+) deletions?\(-\)/) };
+  }
+
   /** Files changed between two refs (e.g. `stash@{0}^` and `stash@{0}`). */
   async changedFiles(from: string, to: string): Promise<ChangedFile[]> {
     const { stdout } = await this.run(['diff', '--name-status', '-z', '-M', from, to]);

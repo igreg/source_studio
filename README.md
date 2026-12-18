@@ -28,7 +28,7 @@ Press `1`–`6` from any Source Studio view to jump between them, `?` to see the
 | 2 | **Files** | Every changed file once, nested by folder, with its status letters. Click a file for its diff, double-click to keep the diff open. Follows the active editor. |
 | 3 | **Branches** | Local branches by recency (current pinned), remotes grouped by name. Branches with an open GitHub PR show its number and check status. |
 | 4 | **Worktrees** | Every worktree of the active repo; switch, create, remove, prune. |
-| 5 | **Commits** | The graph for the checked-out branch, all branches (`a`), or the branches you choose (`b`, or the branch button in the title bar). The choice is shown after the panel title. The graph is drawn like VS Code's Graph view: a thick ring marks the checked-out commit, a thin ring an unpushed one and a ring with a dot a merge; the checked-out branch's lane is blue, its upstream's purple, and other lanes take VS Code's graph colours in turn (`scmGraph.foreground1` to `5`). Remote branch labels are green (theme colours `sourcestudio.commits.remoteBranchBackground` and `sourcestudio.commits.remoteBranchForeground`). |
+| 5 | **Commits** | The graph for the checked-out branch, all branches (`a`), or the branches you choose (`b`, or the branch button in the title bar). The choice is shown after the panel title. The graph is drawn like VS Code's Graph view: a thick ring marks the checked-out commit, a thin ring an unpushed one and a ring with a dot a merge; the checked-out branch's lane is blue, its upstream's purple, and other lanes take VS Code's graph colours in turn (`scmGraph.foreground1` to `5`). Remote branch labels are green (theme colours `sourcestudio.commits.remoteBranchBackground` and `sourcestudio.commits.remoteBranchForeground`). Rest the pointer on a commit for an info card with its full message, changes and links. |
 | 6 | **Stashes** | Click to see a stash's contents. |
 
 ![File Diff](media/file_diff.png)
@@ -198,6 +198,8 @@ Right-click a branch with a PR to copy its URL.
 | `sourcestudio.commits.refLabels` | `selected` | Label only the shown branches and their upstreams, or `all` to label every branch |
 | `sourcestudio.commits.authorStyle` | `avatar` | Show authors as a picture (GitHub avatar, else initials), their name, or both |
 | `sourcestudio.commits.columns.author` | `true` | Show the author column in the Commits view. The author button in its title bar cycles through pictures, names and hidden |
+| `sourcestudio.commits.hoverCard` | `true` | Show an info card when the pointer rests on a commit: author, date, full message, changes, labels, and links to open, copy or view it on GitHub |
+| `sourcestudio.commits.hoverCardDelay` | `2000` | How long (ms) the pointer must rest on a commit before its info card appears |
 | `sourcestudio.commits.columns.date` | `true` | Show the commit age in the Commits view (hover for the full date) |
 | `sourcestudio.commits.columns.sha` | `true` | Show the short commit hash in the Commits view |
 | `sourcestudio.commit.templateFiles` | `.gitmessage`, `pull_request_template.md`, … | Commit-template files to try, relative to the repo root |

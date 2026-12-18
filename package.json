@@ -1675,6 +1675,17 @@
 					"default": "avatar",
 					"markdownDescription": "How the Commits view's author column shows each author. GitHub avatars need a GitHub remote and sign-in (see `sourcestudio.github.enabled`); other authors get their initials."
 				},
+				"sourcestudio.commits.hoverCard": {
+					"type": "boolean",
+					"default": true,
+					"markdownDescription": "Show an info card when the pointer rests on a commit in the Commits view: author, date, full message, changes, branches and tags, with links to open the commit, copy its hash or open it on GitHub. Once shown it follows the pointer from commit to commit. The delay is `#sourcestudio.commits.hoverCardDelay#`."
+				},
+				"sourcestudio.commits.hoverCardDelay": {
+					"type": "number",
+					"default": 2000,
+					"minimum": 0,
+					"markdownDescription": "How long, in milliseconds, the pointer must rest on a commit before its info card appears (`#sourcestudio.commits.hoverCard#`)."
+				},
 				"sourcestudio.commits.columns.date": {
 					"type": "boolean",
 					"default": true,

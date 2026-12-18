@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { GRAPH_CURRENT, GRAPH_UPSTREAM, GraphColor, layoutGraph } from '../git/graph';
 import { GitHubService } from '../github/githubService';
 import { GitRepository } from '../git/repository';
-import { Commit } from '../git/types';
+import { Commit, EMPTY_TREE } from '../git/types';
 import { RepoManager } from '../model/repoManager';
 import { onDidChangeViewTitles, viewTitle } from './viewTitle';
 
@@ -48,11 +48,18 @@ function columns(): Columns {
   };
 }
 
+/** The info card shown when the pointer rests on a commit, from `sourcestudio.commits.hoverCard*`. */
+function cardOptions(): { enabled: boolean; delay: number } {
+  const cfg = vscode.workspace.getConfiguration('sourcestudio.commits');
+  return { enabled: cfg.get<boolean>('hoverCard', true), delay: Math.max(0, cfg.get<number>('hoverCardDelay', 2000)) };
+}
+
 /** What the webview sends back. */
 type InMessage =
   | { type: 'ready' }
   | { type: 'command'; command: string; sha?: string }
   | { type: 'loadMore' }
+  | { type: 'details'; sha: string }
   | { type: 'toggleAll' }
   | { type: 'focusView'; id: string };
 
@@ -103,6 +110,9 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
         if (e.affectsConfiguration('sourcestudio.commits.columns') || e.affectsConfiguration('sourcestudio.commits.alignText')) {
           void this.view?.webview.postMessage({ type: 'columns', columns: columns() });
         }
+        if (e.affectsConfiguration('sourcestudio.commits.hoverCard') || e.affectsConfiguration('sourcestudio.commits.hoverCardDelay')) {
+          void this.view?.webview.postMessage({ type: 'card', card: cardOptions() });
+        }
       }),
     );
   }
@@ -139,6 +149,9 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
         await this.setSelection(repo, { ...sel, all: !sel.all });
         break;
       }
+      case 'details':
+        await this.sendDetails(m.sha);
+        break;
       case 'focusView':
         await vscode.commands.executeCommand(`${m.id}.focus`);
         break;
@@ -284,6 +297,8 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
         repo: '',
         more: false,
         columns: columns(),
+        card: cardOptions(),
+        github: false,
       });
       return;
     }
@@ -291,9 +306,10 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
     const revs = this.revisions(repo, sel);
     const labelled = this.labelledRefs(repo, revs);
     const showTags = vscode.workspace.getConfiguration('sourcestudio.commits').get<boolean>('showTags', true);
-    const [commits, unpushed] = await Promise.all([
+    const [commits, unpushed, remote] = await Promise.all([
       repo.log({ all: revs.all, refs: revs.refs, limit: this.limit + 1 }),
       repo.unpushed(),
+      this.github.ensureRemote(repo).catch(() => undefined),
     ]);
     const more = commits.length > this.limit;
     this.commits = commits.slice(0, this.limit);
@@ -317,6 +333,8 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
       more,
       width,
       columns: columns(),
+      card: cardOptions(),
+      github: !!remote,
       avatars: Object.fromEntries(this.github.cachedAvatars(repo)),
       rows: rows.map((r) => ({
         sha: r.commit.sha,
@@ -339,6 +357,19 @@ export class CommitsView implements vscode.WebviewViewProvider, vscode.Disposabl
       })),
     });
     void this.loadAvatars(repo);
+  }
+
+  /** Sends the info card the commit's full message and how much it changed (against its first parent). */
+  private async sendDetails(sha: string): Promise<void> {
+    const repo = this.repoForData;
+    const c = this.commits.find((x) => x.sha === sha);
+    if (!repo || !c) return;
+    try {
+      const [message, stats] = await Promise.all([repo.fullMessage(sha), repo.shortStat(c.parents[0] ?? EMPTY_TREE, sha)]);
+      void this.view?.webview.postMessage({ type: 'details', sha, message, stats });
+    } catch (e) {
+      console.error('[sourcestudio] commit details failed', e);
+    }
   }
 
   /** Fetches the GitHub avatars of the shown commits' authors, when the author column shows pictures. */
@@ -381,7 +412,7 @@ function html(webview: vscode.Webview): string {
   .row.selected { background: var(--vscode-list-inactiveSelectionBackground); }
   #wrap:focus .row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
   .spacer { flex: none; }
-  .ref { flex: none; font-size: 0.85em; padding: 0 5px; margin-right: 4px; border-radius: 3px; line-height: 16px; border: 1px solid var(--vscode-badge-background); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+  .ref { flex: none; max-width: 16em; overflow: hidden; text-overflow: ellipsis; font-size: 0.85em; padding: 0 5px; margin-left: 4px; border-radius: 3px; line-height: 16px; border: 1px solid var(--vscode-badge-background); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
   .ref.head { border-color: var(--vscode-charts-green); background: transparent; color: var(--vscode-charts-green); font-weight: 600; }
   /* VS Code names a theme colour's variable by replacing only the first '.' of its id, giving
      --vscode-sourcestudio-commits.remoteBranchBackground. Try the all-dashes name too, in case that changes. */
@@ -392,7 +423,13 @@ function html(webview: vscode.Webview): string {
   .ref.remote { background: var(--remote-bg); color: var(--remote-fg); border-color: var(--remote-bg); }
   .ref.other { opacity: 0.75; background: transparent; color: var(--vscode-foreground); border-color: var(--vscode-widget-border, var(--vscode-badge-background)); }
   .ref.tag { background: transparent; color: var(--vscode-charts-yellow); border-color: var(--vscode-charts-yellow); }
-  .subject { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  /* The subject and its labels share one box. When space runs out the subject gives way first, down to a few letters;
+     labels keep their width (a very long name is cut at 16em, the full names are in the info card) and anything that
+     still doesn't fit is clipped inside the box, so it never pushes the columns after it. */
+  .line { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+  .subject { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; }
+  .subject + .ref { margin-left: 8px; }
+  .fill { flex: 1 1 0; }
   .subject.unpushed { font-style: italic; }
   .meta { flex: none; opacity: 0.6; margin-left: 10px; font-size: 0.9em; }
   .meta.author { opacity: 1; display: inline-flex; align-items: center; gap: 5px; }
@@ -402,10 +439,47 @@ function html(webview: vscode.Webview): string {
   .sha { font-family: var(--vscode-editor-font-family); }
   .more { display: block; width: 100%; margin: 6px 0; padding: 3px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 0; cursor: pointer; }
   .empty { padding: 8px 12px; opacity: 0.7; }
+  /* The info card, shown when the pointer rests on a commit. Fixed to the viewport, outside #wrap, so redrawing the
+     list leaves it alone. A rotated square on one edge points at the middle of the commit's row. */
+  #card {
+    position: fixed; z-index: 10; box-sizing: border-box; max-height: calc(100vh - 8px); display: flex; flex-direction: column;
+    background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+    border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 4px; box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,0.36));
+    opacity: 0; visibility: hidden; transition: opacity 0.1s, visibility 0s 0.1s;
+  }
+  #card.shown { opacity: 1; visibility: visible; transition: opacity 0.1s; }
+  #card.fading { transition: opacity 0.25s, visibility 0s 0.25s; }
+  #card::before {
+    content: ''; position: absolute; width: 8px; height: 8px; transform: rotate(45deg);
+    background: var(--vscode-editorHoverWidget-background); border: 1px solid var(--vscode-editorHoverWidget-border);
+  }
+  #card.right::before { left: -5px; top: calc(var(--at) - 5px); border-top-color: transparent; border-right-color: transparent; }
+  #card.left::before { right: -5px; top: calc(var(--at) - 5px); border-bottom-color: transparent; border-left-color: transparent; }
+  #card.below::before { top: -5px; left: calc(var(--at) - 5px); border-bottom-color: transparent; border-right-color: transparent; }
+  #card.above::before { bottom: -5px; left: calc(var(--at) - 5px); border-top-color: transparent; border-left-color: transparent; }
+  #card section { padding: 6px 10px; }
+  #card section + section { border-top: 1px solid var(--vscode-editorHoverWidget-border); }
+  #card .head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #card .head .avatar { width: 20px; height: 20px; font-size: 9px; }
+  #card .head .who { font-weight: 600; }
+  #card .when { opacity: 0.85; display: inline-flex; align-items: center; gap: 4px; }
+  #card .message { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; max-height: 40vh; }
+  #card .message .subject-line { font-weight: 600; }
+  #card .ins { color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b); }
+  #card .del { color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39); }
+  #card .refs { display: flex; flex-wrap: wrap; gap: 4px; }
+  #card .refs .ref { margin-left: 0; flex: none; }
+  #card .foot { display: flex; align-items: center; gap: 6px; }
+  #card a { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  #card a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: underline; }
+  #card .sep { opacity: 0.5; }
+  #card svg.icon { width: 14px; height: 14px; fill: currentColor; flex: none; }
+  #card .dim { opacity: 0.6; }
 </style>
 </head>
 <body>
 <div id="wrap" tabindex="0"></div>
+<div id="card" role="tooltip"></div>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   // VS Code's Graph colours, so a theme's or the user's changes to them apply here too.
@@ -423,6 +497,7 @@ function html(webview: vscode.Webview): string {
   let rows = [], width = 0, more = false, selected = 0;
   let columns = { author: true, date: true, sha: true, alignText: false, authorStyle: 'avatar' };
   let avatars = {};
+  let card = { enabled: true, delay: 2000 }, github = false;
   let selectedSha = null, selectedSubject = null;
   const wrap = document.getElementById('wrap');
 
@@ -430,8 +505,11 @@ function html(webview: vscode.Webview): string {
     const m = e.data;
     if (m.type === 'columns') { columns = m.columns; render(); return; }
     if (m.type === 'avatars') { Object.assign(avatars, m.avatars); showAvatars(); return; }
+    if (m.type === 'details') { onDetails(m); return; }
+    if (m.type === 'card') { card = m.card; if (!card.enabled) hideCard(true); render(); return; }
     if (m.type !== 'data') return;
     rows = m.rows; width = m.width; more = m.more; columns = m.columns; Object.assign(avatars, m.avatars || {});
+    card = m.card || card; github = !!m.github;
     // After a rewrite SHAs change; follow the commit by sha, then by subject, else keep the index.
     let i = rows.findIndex(r => r.sha === selectedSha);
     if (i < 0 && selectedSubject) i = rows.findIndex(r => r.subject === selectedSubject);
@@ -476,6 +554,9 @@ function html(webview: vscode.Webview): string {
     return Math.floor(d / 365) + 'y';
   }
 
+  /** A native tooltip, only when the info card is off: with it on, the card shows all of this and more. */
+  function tip(s) { return card.enabled ? '' : ' title="' + esc(s) + '"'; }
+
   function esc(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
   // ---------------------------------------------------------------- authors
@@ -506,7 +587,7 @@ function html(webview: vscode.Webview): string {
   function authorCell(r) {
     if (columns.authorStyle === 'name') return '<span class="meta">' + esc(r.author) + '</span>';
     if (columns.authorStyle === 'both') return '<span class="meta author">' + picture(r) + '<span class="name">' + esc(r.author) + '</span></span>';
-    return '<span class="meta author" title="' + esc(r.author) + '">' + picture(r) + '</span>';
+    return '<span class="meta author"' + tip(r.author) + '>' + picture(r) + '</span>';
   }
 
   /** Swaps initials for avatars that arrived after the list was drawn, without redrawing it. */
@@ -523,7 +604,7 @@ function html(webview: vscode.Webview): string {
   }
 
   // An avatar that fails to load (offline, say) falls back to the initials.
-  wrap.addEventListener('error', e => {
+  function onAvatarError(e) {
     const img = e.target;
     if (!(img instanceof HTMLImageElement) || !img.classList.contains('avatar')) return;
     delete avatars[img.dataset.email];
@@ -532,7 +613,8 @@ function html(webview: vscode.Webview): string {
     span.dataset.email = img.dataset.email; span.dataset.initials = img.dataset.initials;
     span.style.cssText = img.style.cssText;
     img.replaceWith(span);
-  }, true);
+  }
+  wrap.addEventListener('error', onAvatarError, true);
 
   // Local branches use the plain badge, remote branches green, other refs (such as refs/stash) a dimmed outline.
   const REF_CLASS = { head: 'ref head', branch: 'ref', remote: 'ref remote', tag: 'ref tag', other: 'ref other' };
@@ -585,10 +667,11 @@ function html(webview: vscode.Webview): string {
       const ctx = JSON.stringify({ webviewSection: 'commit', sha: r.sha, preventDefaultContextMenuItems: true }).replace(/"/g, '&quot;');
       html += '<div class="row' + (i === selected ? ' selected' : '') + '" data-i="' + i + '" data-vscode-context="' + ctx + '">'
         + '<span class="spacer" style="width:' + indent + 'px"></span>'
-        + r.refs.map(refBadge).join('')
-        + '<span class="subject' + (r.unpushed ? ' unpushed' : '') + '" title="' + esc(r.subject) + '">' + esc(r.subject) + '</span>'
+        + '<span class="line"><span class="subject' + (r.unpushed ? ' unpushed' : '') + '"' + tip(r.subject) + '>' + esc(r.subject) + '</span>'
+        + r.refs.map(refBadge).join('') + '</span>'
+        + '<span class="fill"></span>'
         + (columns.author ? authorCell(r) : '')
-        + (columns.date ? '<span class="meta" title="' + new Date(r.date * 1000).toLocaleString() + '">' + age(r.date) + '</span>' : '')
+        + (columns.date ? '<span class="meta"' + tip(new Date(r.date * 1000).toLocaleString()) + '>' + age(r.date) + '</span>' : '')
         + (columns.sha ? '<span class="meta sha">' + r.short + '</span>' : '')
         + '</div>';
     });
@@ -597,6 +680,7 @@ function html(webview: vscode.Webview): string {
     hot = null; // the old graph is gone; the next mouse move finds the hovered row again
     const sel = wrap.querySelector('.row.selected');
     if (sel) sel.scrollIntoView({ block: 'nearest' });
+    refreshCard();
   }
 
   function remember() {
@@ -678,9 +762,186 @@ function html(webview: vscode.Webview): string {
     '6': () => vscode.postMessage({ type: 'focusView', id: 'sourcestudio.stashes' }),
   };
   wrap.addEventListener('keydown', e => {
+    hideCard(true);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const fn = KEYS[e.key];
     if (fn) { e.preventDefault(); fn(); }
+  });
+
+  // ---------------------------------------------------------------- info card
+  //
+  // Like VS Code's Graph: nothing until the pointer has rested on a commit for card.delay ms. Once the card is up it
+  // follows the pointer from commit to commit at once, and stays while the pointer is on it so its links can be
+  // clicked. It fades out shortly after the pointer leaves both the list and the card.
+
+  const cardEl = document.getElementById('card');
+  const details = {};          // sha: { message, stats } once fetched
+  const requested = new Set(); // shas asked for, to ask only once
+  let mouse = null;            // last pointer position over the list, in viewport coordinates
+  let restTimer = null, hideTimer = null;
+  let cardSha = null, cardX = null, cardSide = null, overCard = false;
+  const HIDE_AFTER = 300, GAP = 14, MARGIN = 4, MAX_WIDTH = 440;
+
+  const ICONS = {
+    clock: '<svg class="icon" viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm0 1a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM7.5 4h1v3.79l2.35 2.36-.7.7L7.5 8.21V4z"/></svg>',
+    commit: '<svg class="icon" viewBox="0 0 16 16"><path d="M8 5a3 3 0 0 1 2.96 2.5H15v1h-4.04a3 3 0 0 1-5.92 0H1v-1h4.04A3 3 0 0 1 8 5zm0 1a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
+    copy: '<svg class="icon" viewBox="0 0 16 16"><path d="M4 4V2.5A1.5 1.5 0 0 1 5.5 1h7A1.5 1.5 0 0 1 14 2.5v7a1.5 1.5 0 0 1-1.5 1.5H11v1.5A1.5 1.5 0 0 1 9.5 14h-7A1.5 1.5 0 0 1 1 12.5v-7A1.5 1.5 0 0 1 2.5 4H4zm1 0h4.5A1.5 1.5 0 0 1 11 5.5V10h1.5a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5V4zM2.5 5a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.5-.5h-7z"/></svg>',
+    github: '<svg class="icon" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>',
+  };
+
+  const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  function ago(ts) {
+    const s = Math.round(ts - Date.now() / 1000), a = Math.abs(s);
+    if (a < 60) return relative.format(s, 'second');
+    if (a < 3600) return relative.format(Math.round(s / 60), 'minute');
+    if (a < 86400) return relative.format(Math.round(s / 3600), 'hour');
+    if (a < 86400 * 30) return relative.format(Math.round(s / 86400), 'day');
+    if (a < 86400 * 365) return relative.format(Math.round(s / (86400 * 30)), 'month');
+    return relative.format(Math.round(s / (86400 * 365)), 'year');
+  }
+  const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeStyle: 'short' });
+
+  function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
+
+  function cardHtml(r) {
+    const d = details[r.sha];
+    const message = d ? d.message : r.subject;
+    const nl = message.indexOf('\\n');
+    const subject = nl < 0 ? message : message.slice(0, nl), body = nl < 0 ? '' : message.slice(nl);
+    let stats = '<span class="dim">…</span>';
+    if (d) {
+      const s = d.stats;
+      stats = s.files === 0 ? '<span class="dim">No changes</span>'
+        : plural(s.files, 'file') + ' changed'
+          + (s.insertions ? ', <span class="ins">' + plural(s.insertions, 'insertion') + '(+)</span>' : '')
+          + (s.deletions ? ', <span class="del">' + plural(s.deletions, 'deletion') + '(-)</span>' : '');
+    }
+    return '<section>'
+        + '<div class="head">' + picture(r) + '<span class="who">' + esc(r.author) + '</span>'
+        + '<span class="when">' + ICONS.clock + esc(ago(r.date)) + ' (' + esc(longDate.format(new Date(r.date * 1000))) + ')</span></div>'
+        + '<div class="message"><span class="subject-line">' + esc(subject) + '</span>' + esc(body) + '</div>'
+      + '</section>'
+      + '<section>' + stats + '</section>'
+      + (r.refs.length ? '<section class="refs">' + r.refs.map(refBadge).join('') + '</section>' : '')
+      + '<section class="foot">'
+        + '<a data-act="show" title="Show the changes in this commit">' + ICONS.commit + '<span class="sha">' + r.short + '</span></a>'
+        + '<a data-act="copy" title="Copy the commit hash">' + ICONS.copy + '</a>'
+        + (github ? '<span class="sep">|</span><a data-act="github">' + ICONS.github + 'Open on GitHub</a>' : '')
+      + '</section>';
+  }
+
+  /** The row under the pointer, if any. */
+  function rowAt(p) {
+    const el = p && document.elementFromPoint(p.x, p.y);
+    const row = el && el.closest ? el.closest('.row') : null;
+    return row && wrap.contains(row) ? row : null;
+  }
+
+  function showCard(row) {
+    const r = rows[Number(row.dataset.i)];
+    if (!r) return;
+    clearTimeout(hideTimer); hideTimer = null;
+    const fresh = !cardEl.classList.contains('shown');
+    if (r.sha !== cardSha || fresh) {
+      cardSha = r.sha;
+      cardEl.innerHTML = cardHtml(r);
+      if (!details[r.sha] && !requested.has(r.sha)) { requested.add(r.sha); vscode.postMessage({ type: 'details', sha: r.sha }); }
+    }
+    place(row, fresh);
+    cardEl.classList.remove('fading');
+    cardEl.classList.add('shown');
+  }
+
+  /**
+   * Puts the card beside the row, its pointer on the row's middle: to the right of the pointer, else to its left,
+   * else (a narrow view) below the row, else above it. While the card stays up it keeps its side and x, moving only
+   * up and down with the hovered row, so the pointer can travel across to it.
+   */
+  function place(row, fresh) {
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    const rect = row.getBoundingClientRect(), mid = rect.top + rect.height / 2;
+    const width = Math.min(MAX_WIDTH, vw - 2 * MARGIN);
+    cardEl.style.width = width + 'px';
+    if (fresh || !cardSide) {
+      const px = mouse ? mouse.x : rect.left + 40;
+      if (px + GAP + width <= vw - MARGIN) { cardSide = 'right'; cardX = px + GAP; }
+      else if (px - GAP - width >= MARGIN) { cardSide = 'left'; cardX = px - GAP - width; }
+      else { cardSide = mid < vh / 2 ? 'below' : 'above'; cardX = Math.max(MARGIN, Math.min(px - 40, vw - width - MARGIN)); }
+    }
+    cardEl.className = 'shown ' + cardSide;
+    const h = cardEl.offsetHeight;
+    let top, at;
+    if (cardSide === 'right' || cardSide === 'left') {
+      // The pointer sits level with the card's first line, as in the Graph, unless the card has to move to fit.
+      top = Math.max(MARGIN, Math.min(mid - 16, vh - h - MARGIN));
+      at = Math.max(10, Math.min(mid - top, h - 10));
+    } else {
+      top = cardSide === 'below' ? rect.bottom + 7 : rect.top - 7 - h;
+      at = Math.max(12, Math.min((mouse ? mouse.x : cardX + 40) - cardX, width - 12));
+    }
+    cardEl.style.left = cardX + 'px';
+    cardEl.style.top = top + 'px';
+    cardEl.style.setProperty('--at', at + 'px');
+  }
+
+  function hideCard(now) {
+    clearTimeout(restTimer); restTimer = null;
+    if (!cardEl.classList.contains('shown')) return;
+    if (now) { clearTimeout(hideTimer); hideTimer = null; cardEl.className = ''; cardSha = null; cardSide = null; return; }
+    if (hideTimer) return;
+    hideTimer = setTimeout(() => {
+      hideTimer = null; cardSha = null; cardSide = null;
+      cardEl.className = 'fading';
+    }, HIDE_AFTER);
+  }
+
+  /** After the pointer moves or the list scrolls: follow the row under the pointer, or start waiting for it to rest. */
+  function track() {
+    if (!card.enabled || overCard) return;
+    const row = rowAt(mouse);
+    if (cardEl.classList.contains('shown')) {
+      if (row) showCard(row); else hideCard(false);
+      return;
+    }
+    clearTimeout(restTimer);
+    restTimer = row ? setTimeout(() => { restTimer = null; const r = rowAt(mouse); if (r) showCard(r); }, card.delay) : null;
+  }
+
+  /** After a redraw: the card stays on its commit if that's still shown, else it goes. */
+  function refreshCard() {
+    if (!cardEl.classList.contains('shown')) return;
+    const i = rows.findIndex(r => r.sha === cardSha);
+    const row = i >= 0 ? wrap.querySelector('.row[data-i="' + i + '"]') : null;
+    if (row) { cardSha = null; showCard(row); } else hideCard(true);
+  }
+
+  function onDetails(m) {
+    details[m.sha] = { message: m.message, stats: m.stats };
+    if (m.sha !== cardSha || !cardEl.classList.contains('shown')) return;
+    const i = rows.findIndex(r => r.sha === m.sha);
+    const row = i >= 0 ? wrap.querySelector('.row[data-i="' + i + '"]') : null;
+    if (row) { cardSha = null; showCard(row); }
+  }
+
+  wrap.addEventListener('mousemove', e => { mouse = { x: e.clientX, y: e.clientY }; track(); });
+  wrap.addEventListener('mouseleave', () => { clearTimeout(restTimer); restTimer = null; hideCard(false); });
+  window.addEventListener('scroll', () => { if (mouse) track(); }, { passive: true });
+  wrap.addEventListener('mousedown', () => { clearTimeout(restTimer); restTimer = null; });
+  wrap.addEventListener('contextmenu', () => hideCard(true));
+  window.addEventListener('blur', () => hideCard(true));
+
+  cardEl.addEventListener('mouseenter', () => { overCard = true; clearTimeout(hideTimer); hideTimer = null; });
+  cardEl.addEventListener('mouseleave', e => {
+    overCard = false;
+    // Back onto the list: the next mouse move there moves the card to that commit. Anywhere else: fade out.
+    if (!wrap.contains(e.relatedTarget)) hideCard(false);
+  });
+  cardEl.addEventListener('error', onAvatarError, true);
+  cardEl.addEventListener('click', e => {
+    const a = e.target.closest('a[data-act]');
+    if (!a || !cardSha) return;
+    const command = { show: 'sourcestudio.showCommit', copy: 'sourcestudio.copySha', github: 'sourcestudio.openOnGitHub' }[a.dataset.act];
+    vscode.postMessage({ type: 'command', command, sha: cardSha });
   });
 
   vscode.postMessage({ type: 'ready' });
