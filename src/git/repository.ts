@@ -198,9 +198,13 @@ export class GitRepository implements vscode.Disposable {
     if (untracked.length) await this.run(['clean', '-f', '-q', '--', ...untracked]);
   }
 
-  async commit(message: string, opts: { amend?: boolean; noVerify?: boolean; signoff?: boolean } = {}): Promise<void> {
+  async commit(
+    message: string,
+    opts: { amend?: boolean; noVerify?: boolean; signoff?: boolean; cleanup?: 'strip' | 'whitespace' } = {},
+  ): Promise<void> {
     // --cleanup=strip drops '#' comment lines (from templates) the way an editor-based commit would.
-    const args = ['commit', '-F', '-', '--cleanup=strip'];
+    // 'whitespace' keeps them, for messages that never went through a template.
+    const args = ['commit', '-F', '-', `--cleanup=${opts.cleanup ?? 'strip'}`];
     if (opts.amend) args.push('--amend');
     if (opts.noVerify) args.push('--no-verify');
     if (opts.signoff) args.push('--signoff');

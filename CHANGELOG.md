@@ -9,6 +9,11 @@
 - The Files view selects the file in the active editor
 - New settings: `sourcestudio.files.layout` (`tree` or `grouped`, also switched from the view's title bar) and `sourcestudio.files.autoReveal`
 - New theme colours: `sourcestudio.files.stagedForeground`, `sourcestudio.files.partiallyStagedForeground`, `sourcestudio.files.conflictedForeground`
+- Generated commit messages, from the generator VS Code already uses (GitHub Copilot, or an extension such as Claude Commit): a sparkle button at the end of the commit panel's subject field
+- Commit Staged with Generated Message (`C`): opens a generated message for the staged files in the commit panel, or commits straight away when `sourcestudio.commit.confirmGeneratedMessage` is off
+- Generate Commit Message and Review (`alt+shift+c`): opens the generated message in the commit panel, whatever `sourcestudio.commit.confirmGeneratedMessage` says
+- Source Studio: Choose Commit Message Generator, for when several are installed
+- New settings: `sourcestudio.commit.messageGenerator`, `sourcestudio.commit.confirmGeneratedMessage`
 - Fixed: `space` and the single-key actions in the Files, Branches, Worktrees and Stashes views acted on the last clicked row instead of the highlighted one
 - Fixed: clicking a file or a stash moved the keyboard focus to the diff, so the view's keys stopped working
 

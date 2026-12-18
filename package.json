@@ -181,6 +181,23 @@
 				"icon": "$(check)"
 			},
 			{
+				"command": "sourcestudio.commitWithGeneratedMessage",
+				"title": "Commit Staged with Generated Message",
+				"category": "Source Studio",
+				"icon": "$(sparkle)"
+			},
+			{
+				"command": "sourcestudio.reviewGeneratedCommitMessage",
+				"title": "Generate Commit Message and Review",
+				"category": "Source Studio",
+				"icon": "$(sparkle)"
+			},
+			{
+				"command": "sourcestudio.chooseCommitMessageGenerator",
+				"title": "Choose Commit Message Generator",
+				"category": "Source Studio"
+			},
+			{
 				"command": "sourcestudio.push",
 				"title": "Push",
 				"category": "Source Studio",
@@ -735,6 +752,11 @@
 					"group": "navigation@1"
 				},
 				{
+					"command": "sourcestudio.commitWithGeneratedMessage",
+					"when": "view == sourcestudio.files && sourcestudio.canGenerateCommitMessage",
+					"group": "navigation@1"
+				},
+				{
 					"command": "sourcestudio.stageAll",
 					"when": "view == sourcestudio.files",
 					"group": "navigation@2"
@@ -1243,6 +1265,16 @@
 				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
 			},
 			{
+				"command": "sourcestudio.commitWithGeneratedMessage",
+				"key": "shift+c",
+				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
+			},
+			{
+				"command": "sourcestudio.reviewGeneratedCommitMessage",
+				"key": "alt+shift+c",
+				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
+			},
+			{
 				"command": "sourcestudio.push",
 				"key": "shift+p",
 				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
@@ -1543,6 +1575,17 @@
 						"docs/pull_request_template.md"
 					],
 					"description": "Files (relative to the repository root) to pre-fill the commit description from, tried in order. git's commit.template setting always takes precedence."
+				},
+				"sourcestudio.commit.messageGenerator": {
+					"type": "string",
+					"default": "",
+					"markdownDescription": "Command ID of the commit message generator to use: the **Generate Commit Message** button an extension adds to Source Control, such as `github.copilot.git.generateCommitMessage`. Empty to use the only one installed, or to be asked once when there are several. Change it with **Source Studio: Choose Commit Message Generator**."
+				},
+				"sourcestudio.commit.confirmGeneratedMessage": {
+					"type": "boolean",
+					"default": true,
+					"scope": "resource",
+					"markdownDescription": "Open the generated commit message in the commit panel, to edit or commit from there, instead of committing straight away with `shift+c`. **Generate Commit Message and Review** (`alt+shift+c`) always opens the panel."
 				},
 				"sourcestudio.github.enabled": {
 					"type": "boolean",

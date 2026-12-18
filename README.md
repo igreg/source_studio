@@ -55,6 +55,8 @@ Keys work while a Source Studio view has focus and don't interfere with the edit
 | Key | Action |
 |---|---|
 | `c` | Commit (opens the commit panel) |
+| `C` | Commit staged files with a generated message (see below) |
+| `alt+shift+c` | Generate a commit message and review it in the commit panel |
 | `P` / `p` / `f` | Push / Pull / Fetch |
 | `z` / `Z` | Undo / Redo (reflog-based) |
 | `?` | Keymap |
@@ -120,6 +122,18 @@ Keys work while a Source Studio view has focus and don't interfere with the edit
 
 The description is pre-filled from, in order: git's `commit.template`, then the files in `sourcestudio.commit.templateFiles` (defaults cover `.gitmessage` and the common `pull_request_template.md` locations). The subject is seeded from the ticket key in the branch name, e.g. `feature/PLA-123-thing` → `PLA-123: `.
 
+### Generated commit messages
+
+Source Studio reuses VS Code's own commit message generation: the **Generate Commit Message** (sparkle) button that GitHub Copilot, or a community extension such as Claude Commit, adds to the Source Control view. There's nothing to set up beyond having one installed.
+
+- **The sparkle button at the end of the subject field** fills the subject and description with a generated message, replacing what's there. Click it again to regenerate.
+- **`C`** (or **Commit Staged with Generated Message**, the sparkle button in the Files view) generates a message for the staged files and opens it in the commit panel, to edit or commit with `⌘/Ctrl+Enter`. If nothing is staged, you're offered Stage All first. Set `sourcestudio.commit.confirmGeneratedMessage` to `false` to have `C` commit straight away.
+- **`alt+shift+c`** (**Generate Commit Message and Review**) always opens the message in the commit panel, whatever that setting says.
+
+Lines starting with `#` are kept in a generated message, rather than stripped as template comments.
+
+If more than one generator is installed, you're asked once which to use; the answer is saved in `sourcestudio.commit.messageGenerator`. **Source Studio: Choose Commit Message Generator** changes it. The generator runs as if you had clicked its button: it shows its own progress and errors, and reads the changes itself (most use the staged changes, or every change when nothing is staged). It writes into the Source Control commit box, which Source Studio reads and then puts back as it was. This needs VS Code's built-in Git extension to be enabled.
+
 ## Resolving conflicts
 
 When a rebase, merge, cherry-pick, revert or stash apply stops on conflicts, the files appear in the Files view, marked `UU` in red (under **Conflicts** in the grouped layout).
@@ -180,6 +194,8 @@ Right-click a branch with a PR to copy its URL.
 | `sourcestudio.commit.templateFiles` | `.gitmessage`, `pull_request_template.md`, … | Commit-template files to try, relative to the repo root |
 | `sourcestudio.commit.branchPrefixPattern` | `(?:^\|/)([A-Z][A-Z0-9]+-\d+)` | Regex that pulls a ticket key from the branch name (empty to disable) |
 | `sourcestudio.commit.branchPrefixFormat` | `{match}: ` | How the key is inserted into the subject |
+| `sourcestudio.commit.messageGenerator` | `""` | Command ID of the commit message generator to use (empty: detect, or ask once) |
+| `sourcestudio.commit.confirmGeneratedMessage` | `true` | Open the generated message in the commit panel instead of committing straight away |
 | `sourcestudio.github.enabled` | `true` | Show pull request and check status for branches |
 | `sourcestudio.github.remote` | `origin` | Which remote to treat as the GitHub repository |
 | `sourcestudio.github.enterpriseHosts` | `[]` | Extra GitHub Enterprise hostnames to treat as GitHub |
