@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Files view: a new tree layout, now the default, lists every changed file once with lazygit-style status letters (staged in green, unstaged in red) and names coloured by how much of each file is staged
+- `space` in the tree layout stages a file or folder if any of it is unstaged, and unstages it otherwise; the row keeps its place, so `space` can be pressed again straight away
+- `d` in the tree layout discards unstaged changes only and keeps staged ones
+- Click a file for a preview diff with the focus kept in the view, double-click to keep the diff open in its own tab, `enter` to open it from the keyboard
+- The Files view selects the file in the active editor
+- New settings: `sourcestudio.files.layout` (`tree` or `grouped`, also switched from the view's title bar) and `sourcestudio.files.autoReveal`
+- New theme colours: `sourcestudio.files.stagedForeground`, `sourcestudio.files.partiallyStagedForeground`, `sourcestudio.files.conflictedForeground`
+- Fixed: `space` and the single-key actions in the Files, Branches, Worktrees and Stashes views acted on the last clicked row instead of the highlighted one
+- Fixed: clicking a file or a stash moved the keyboard focus to the diff, so the view's keys stopped working
+
 ## 1.2.0
 
 - Fetch, Pull and Push toolbar buttons in the Repositories and Branches views

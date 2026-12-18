@@ -4,10 +4,22 @@ import { RepoManager } from '../model/repoManager';
 
 export type CommandHandler = (...args: any[]) => unknown;
 
+let ignoreCommandsUntil = 0;
+
+/**
+ * Ignores every Source Studio command for the next `ms` milliseconds. The Files view takes the keyboard focus for
+ * a moment when it follows the editor (see `FilesView.revealActiveEditor`); a key pressed in that moment would
+ * otherwise run the view's command for it, such as `P` for Push.
+ */
+export function ignoreCommandsFor(ms: number): void {
+  ignoreCommandsUntil = Date.now() + ms;
+}
+
 /** Registers a command whose errors are shown as notifications instead of crashing the handler. */
 export function registerSafe(context: vscode.ExtensionContext, id: string, fn: CommandHandler): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(id, async (...args: any[]) => {
+      if (Date.now() < ignoreCommandsUntil) return;
       try {
         await fn(...args);
       } catch (e) {

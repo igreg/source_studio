@@ -19,8 +19,9 @@ export function registerConflictCommands(context: vscode.ExtensionContext, { rep
     const sel = nodes?.length ? nodes : node ? [node] : [...filesView.selection];
     const byRepo = new Map<GitRepository, FileStatus[]>();
     for (const n of sel) {
-      if (n.area !== 'conflicted') continue;
-      byRepo.set(n.repo, [...(byRepo.get(n.repo) ?? []), ...filesUnder(n)]);
+      // Grouped layout: the Conflicts section. Tree layout: the conflicted files under the row.
+      const files = filesUnder(n).filter((f) => f.kind === 'unmerged');
+      if (files.length) byRepo.set(n.repo, [...(byRepo.get(n.repo) ?? []), ...files]);
     }
     return byRepo;
   };

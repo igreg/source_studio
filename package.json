@@ -145,6 +145,18 @@
 				"category": "Source Studio"
 			},
 			{
+				"command": "sourcestudio.files.useTreeLayout",
+				"title": "View as Tree",
+				"category": "Source Studio",
+				"icon": "$(list-tree)"
+			},
+			{
+				"command": "sourcestudio.files.useGroupedLayout",
+				"title": "Group by Status",
+				"category": "Source Studio",
+				"icon": "$(list-flat)"
+			},
+			{
 				"command": "sourcestudio.stageAll",
 				"title": "Stage All",
 				"category": "Source Studio",
@@ -813,6 +825,16 @@
 					"group": "navigation@1"
 				},
 				{
+					"command": "sourcestudio.files.useGroupedLayout",
+					"when": "view == sourcestudio.files && sourcestudio.filesLayout != grouped",
+					"group": "navigation@8"
+				},
+				{
+					"command": "sourcestudio.files.useTreeLayout",
+					"when": "view == sourcestudio.files && sourcestudio.filesLayout == grouped",
+					"group": "navigation@8"
+				},
+				{
 					"command": "sourcestudio.undo",
 					"when": "view == sourcestudio.commits",
 					"group": "navigation@1"
@@ -841,17 +863,17 @@
 				},
 				{
 					"command": "sourcestudio.stage",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):(unstaged|untracked)$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):(unstaged|untracked)$/ || viewItem =~ /^(file|dir):tree.*:has-(unstaged|untracked)/)",
 					"group": "inline@2"
 				},
 				{
 					"command": "sourcestudio.unstage",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):staged$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):staged$/ || viewItem =~ /^(file|dir):tree.*:has-staged/)",
 					"group": "inline@2"
 				},
 				{
 					"command": "sourcestudio.discard",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):(unstaged|untracked)$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):(unstaged|untracked)$/ || viewItem =~ /^(file|dir):tree.*:has-(unstaged|untracked)/)",
 					"group": "inline@3"
 				},
 				{
@@ -861,7 +883,7 @@
 				},
 				{
 					"command": "sourcestudio.discard",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):(unstaged|untracked)$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):(unstaged|untracked)$/ || viewItem =~ /^(file|dir):tree.*:has-(unstaged|untracked)/)",
 					"group": "2_modify@1"
 				},
 				{
@@ -971,7 +993,7 @@
 				},
 				{
 					"command": "sourcestudio.toggleFileBlame",
-					"when": "view == sourcestudio.files && viewItem =~ /^file:(staged|unstaged)$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^file:(staged|unstaged)$/ || viewItem =~ /^file:tree.*:has-(staged|unstaged)/)",
 					"group": "1_open@2"
 				},
 				{
@@ -1001,22 +1023,22 @@
 				},
 				{
 					"command": "sourcestudio.markResolved",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):conflicted$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):conflicted$/ || viewItem =~ /^(file|dir):tree.*:has-conflict/)",
 					"group": "inline@2"
 				},
 				{
 					"command": "sourcestudio.markResolved",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):conflicted$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):conflicted$/ || viewItem =~ /^(file|dir):tree.*:has-conflict/)",
 					"group": "0_conflict@1"
 				},
 				{
 					"command": "sourcestudio.acceptCurrent",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):conflicted$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):conflicted$/ || viewItem =~ /^(file|dir):tree.*:has-conflict/)",
 					"group": "0_conflict@2"
 				},
 				{
 					"command": "sourcestudio.acceptIncoming",
-					"when": "view == sourcestudio.files && viewItem =~ /^(file|dir|group):conflicted$/",
+					"when": "view == sourcestudio.files && (viewItem =~ /^(file|dir|group):conflicted$/ || viewItem =~ /^(file|dir):tree.*:has-conflict/)",
 					"group": "0_conflict@3"
 				}
 			],
@@ -1186,6 +1208,15 @@
 			{
 				"command": "sourcestudio.toggleStage",
 				"key": "space",
+				"when": "focusedView == sourcestudio.files && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.files",
+					"$focusedTreeItem": true
+				}
+			},
+			{
+				"command": "sourcestudio.openDiff",
+				"key": "enter",
 				"when": "focusedView == sourcestudio.files && !inputFocus",
 				"args": {
 					"$treeViewId": "sourcestudio.files",
@@ -1469,6 +1500,24 @@
 					],
 					"description": "Folder names skipped when scanning for repositories."
 				},
+				"sourcestudio.files.layout": {
+					"type": "string",
+					"enum": [
+						"tree",
+						"grouped"
+					],
+					"enumDescriptions": [
+						"One tree of every changed file, with lazygit-style status letters and colours for how far each is staged.",
+						"Separate Conflicts, Staged Changes, Changes and Untracked Files sections, with checkboxes."
+					],
+					"default": "tree",
+					"description": "How the Files view lists changes."
+				},
+				"sourcestudio.files.autoReveal": {
+					"type": "boolean",
+					"default": true,
+					"description": "Select the active editor's file in the Files view, as `explorer.autoReveal` does in the Explorer."
+				},
 				"sourcestudio.commit.branchPrefixPattern": {
 					"type": "string",
 					"default": "(?:^|/)([A-Z][A-Z0-9]+-\\d+)",
@@ -1514,7 +1563,39 @@
 					"description": "Extra GitHub Enterprise hostnames to treat as GitHub (VS Code's github-enterprise.uri is picked up automatically)."
 				}
 			}
-		}
+		},
+		"colors": [
+			{
+				"id": "sourcestudio.files.stagedForeground",
+				"description": "Files view (tree layout): label of a file or folder whose changes are all staged.",
+				"defaults": {
+					"dark": "#73C991",
+					"light": "#388A34",
+					"highContrast": "#73C991",
+					"highContrastLight": "#388A34"
+				}
+			},
+			{
+				"id": "sourcestudio.files.partiallyStagedForeground",
+				"description": "Files view (tree layout): label of a file or folder with both staged and unstaged changes.",
+				"defaults": {
+					"dark": "#E2C08D",
+					"light": "#895503",
+					"highContrast": "#E2C08D",
+					"highContrastLight": "#895503"
+				}
+			},
+			{
+				"id": "sourcestudio.files.conflictedForeground",
+				"description": "Files view (tree layout): label of a conflicted file, or a folder holding one.",
+				"defaults": {
+					"dark": "#F14C4C",
+					"light": "#CD3131",
+					"highContrast": "#F14C4C",
+					"highContrastLight": "#CD3131"
+				}
+			}
+		]
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run build -- --minify",

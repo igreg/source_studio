@@ -42,6 +42,32 @@ export function areasOf(f: FileStatus): Area[] {
   return areas;
 }
 
+/**
+ * A Files view node's area: a section of the grouped layout, or `tree` for the tree layout, where each file
+ * appears once with every state it is in.
+ */
+export type FilesArea = Area | 'tree';
+
+/** How far a file is staged, as the tree layout colours it. */
+export type StageState = 'staged' | 'partial' | 'unstaged' | 'untracked' | 'conflicted';
+
+export function stageState(f: FileStatus): StageState {
+  if (f.kind === 'unmerged') return 'conflicted';
+  if (f.kind === 'untracked') return 'untracked';
+  if (f.index !== '.' && f.worktree !== '.') return 'partial';
+  return f.index !== '.' ? 'staged' : 'unstaged';
+}
+
+/** Whether the index holds changes to this file (never true for conflicts). */
+export function hasStaged(f: FileStatus): boolean {
+  return f.kind === 'tracked' && f.index !== '.';
+}
+
+/** Whether the working tree holds changes to this file that are not staged, untracked files included. */
+export function hasUnstaged(f: FileStatus): boolean {
+  return f.kind === 'untracked' || (f.kind === 'tracked' && f.worktree !== '.');
+}
+
 export function statusLetter(f: FileStatus, area: Area): string {
   switch (area) {
     case 'staged':

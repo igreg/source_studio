@@ -26,7 +26,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const repos = new RepoManager(context.workspaceState);
   const contentProvider = new GitContentProvider(repos);
   const reposView = new ReposView(repos);
-  const filesView = new FilesView(repos);
+  const filesView = new FilesView(repos, context.globalStorageUri);
   const github = new GitHubService(repos);
   const branchesView = new BranchesView(repos, github);
   const worktreesView = new WorktreesView(repos);
