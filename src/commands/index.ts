@@ -3,9 +3,10 @@ import { openConflict } from '../diff/mergeEditor';
 import { openFileDiff, openMultiDiff } from '../diff/openDiff';
 import { GitError } from '../git/exec';
 import { GitRepository } from '../git/repository';
+import { FileStatus, hasStaged, hasUnstaged } from '../git/types';
 import { RepoManager } from '../model/repoManager';
 import { CommitPanel } from '../views/commitPanel';
-import { FileNode, FilesView, filesUnder } from '../views/filesView';
+import { FileNode, FilesLayout, FilesView, filesUnder } from '../views/filesView';
 import { repoSummary } from '../views/reposView';
 import { registerSafe, requireActive as requireActiveRepo, withProgress } from './util';
 
@@ -19,11 +20,19 @@ interface Deps {
 export function registerCommands(context: vscode.ExtensionContext, deps: Deps): void {
   const { repos, filesView } = deps;
 
-  /** Resolves the nodes a command should act on: explicit args, else the tree selection. */
-  const targets = (node?: FileNode, nodes?: FileNode[]): FileNode[] => {
-    if (nodes?.length) return nodes;
-    if (node) return [node];
-    return [...filesView.selection];
+  /**
+   * Resolves the nodes a command should act on.
+   *
+   * Menus pass the clicked node and the selection. The Files view keybindings pass the focused row (VS Code
+   * turns their `$focusedTreeItem` args into it), because arrow keys move the focus but not the selection.
+   * A focused row inside a multi-selection acts on the whole selection, as a context menu would. Anything
+   * else falls back to the selection.
+   */
+  const targets = (node?: unknown, nodes?: unknown): FileNode[] => {
+    if (Array.isArray(nodes) && nodes.length) return nodes.filter(isFileNode);
+    const selection = [...filesView.selection];
+    if (isFileNode(node)) return selection.length > 1 && selection.includes(node) ? selection : [node];
+    return selection;
   };
 
   const requireActive = () => requireActiveRepo(repos);
@@ -45,16 +54,38 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   // ---------------------------------------------------------------- files
 
-  register('sourcestudio.openDiff', async (node?: FileNode) => {
+  register('sourcestudio.openDiff', async (node?: FileNode, opts?: unknown) => {
     const [first] = targets(node);
     if (!first || first.type === 'group') return;
-    if (first.type === 'file' && first.area === 'conflicted') {
+    // A row click passes { preserveFocus: true }, a double-click { preview: false }; menus pass the selection
+    // array here instead.
+    const o = (Array.isArray(opts) ? undefined : opts) as { preserveFocus?: boolean; preview?: boolean } | undefined;
+    if (first.type === 'file' && first.file.kind === 'unmerged') {
       await openConflict(first.repo, first.file);
     } else if (first.type === 'file') {
-      await openFileDiff(first.repo, first.file, first.area);
+      await openFileDiff(first.repo, first.file, first.area, o?.preview !== false, o?.preserveFocus === true);
     } else {
-      await openMultiDiff(first.repo, filesUnder(first), first.area, `${first.relPath} (${first.area})`);
+      const label = first.area === 'tree' ? 'changes' : first.area;
+      await openMultiDiff(first.repo, filesUnder(first), first.area, `${first.relPath || first.repo.name} (${label})`);
     }
+  });
+
+  // A row click works like a click in the Explorer. VS Code runs a tree item's command on every click and has
+  // no double-click event for tree items, so the second click on the same row within the double-click interval
+  // counts as a double-click. One click: the diff in a preview tab, focus kept in the view. A double-click: the
+  // diff pinned to a tab of its own, with the focus. With `workbench.list.openMode` set to `doubleClick`, VS Code
+  // runs the command only on double-clicks.
+  let lastClick: { key: string; at: number } | undefined;
+  register('sourcestudio.files.rowClicked', async (node?: unknown) => {
+    if (!isFileNode(node) || node.type !== 'file') return;
+    const key = `${node.repo.root}\0${node.area}\0${node.file.path}`;
+    const now = Date.now();
+    const doubleClickOnly = vscode.workspace.getConfiguration('workbench.list').get('openMode') === 'doubleClick';
+    const isDoubleClick = doubleClickOnly || (lastClick?.key === key && now - lastClick.at < DOUBLE_CLICK_MS);
+    lastClick = isDoubleClick ? undefined : { key, at: now };
+    // A conflict opens in the merge editor, or asks which side to keep, on the first click already.
+    if (isDoubleClick && !doubleClickOnly && node.file.kind === 'unmerged') return;
+    await vscode.commands.executeCommand('sourcestudio.openDiff', node, isDoubleClick ? { preview: false } : { preserveFocus: true });
   });
 
   register('sourcestudio.openFile', async (node?: FileNode) => {
@@ -63,21 +94,43 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     }
   });
 
+  // In the tree layout a row covers every state of its files, so stage takes only what is not staged yet and
+  // unstage only what is; in the grouped layout a row's section already says which.
   register('sourcestudio.stage', async (node?: FileNode, nodes?: FileNode[]) => {
-    await withPaths(targets(node, nodes), (repo, paths) => repo.stage(paths));
+    await withPaths(targets(node, nodes), (repo, paths) => repo.stage(paths), hasUnstaged);
   });
 
   register('sourcestudio.unstage', async (node?: FileNode, nodes?: FileNode[]) => {
-    await withPaths(targets(node, nodes), (repo, paths) => repo.unstage(paths));
+    await withPaths(targets(node, nodes), (repo, paths) => repo.unstage(paths), hasStaged);
   });
 
   register('sourcestudio.toggleStage', async (node?: FileNode, nodes?: FileNode[]) => {
     const sel = targets(node, nodes);
-    const staged = sel.filter((n) => n.area === 'staged');
-    const unstaged = sel.filter((n) => n.area !== 'staged' && n.area !== 'conflicted');
+    // Grouped layout: the section decides.
+    const grouped = sel.filter((n) => n.area !== 'tree');
+    const staged = grouped.filter((n) => n.area === 'staged');
+    const unstaged = grouped.filter((n) => n.area !== 'staged' && n.area !== 'conflicted');
     await withPaths(unstaged, (repo, paths) => repo.stage(paths));
     await withPaths(staged, (repo, paths) => repo.unstage(paths));
+    // Tree layout, as lazygit does: stage everything selected if any of it has unstaged changes, else unstage it.
+    const tree = sel.filter((n) => n.area === 'tree');
+    const byRepo = new Map<GitRepository, FileStatus[]>();
+    for (const n of tree) byRepo.set(n.repo, [...(byRepo.get(n.repo) ?? []), ...filesUnder(n).filter((f) => f.kind !== 'unmerged')]);
+    for (const [repo, files] of byRepo) {
+      const stage = files.some(hasUnstaged);
+      const paths = [...new Set(files.filter(stage ? hasUnstaged : hasStaged).map((f) => f.path))];
+      try {
+        await (stage ? repo.stage(paths) : repo.unstage(paths));
+      } finally {
+        await repo.refresh();
+      }
+    }
   });
+
+  const setLayout = (layout: FilesLayout) =>
+    vscode.workspace.getConfiguration('sourcestudio.files').update('layout', layout, vscode.ConfigurationTarget.Global);
+  register('sourcestudio.files.useTreeLayout', () => setLayout('tree'));
+  register('sourcestudio.files.useGroupedLayout', () => setLayout('grouped'));
 
   register('sourcestudio.stageAll', async () => {
     const repo = requireActive();
@@ -96,14 +149,24 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sourcestudio.discard', async (node?: FileNode, nodes?: FileNode[]) => {
-    const sel = targets(node, nodes).filter((n) => n.area === 'unstaged' || n.area === 'untracked');
-    const files = sel.flatMap((n) => filesUnder(n).map((f) => ({ repo: n.repo, area: n.area, file: f })));
+    // Only unstaged changes and untracked files are discarded. In the tree layout a row may also hold staged
+    // changes, which stay in the index.
+    const found = new Map<string, { repo: GitRepository; area: 'unstaged' | 'untracked'; file: FileStatus }>();
+    for (const n of targets(node, nodes)) {
+      const files =
+        n.area === 'tree' ? filesUnder(n).filter(hasUnstaged) : n.area === 'unstaged' || n.area === 'untracked' ? filesUnder(n) : [];
+      for (const f of files) {
+        found.set(`${n.repo.root}\0${f.path}`, { repo: n.repo, area: f.kind === 'untracked' ? 'untracked' : 'unstaged', file: f });
+      }
+    }
+    const files = [...found.values()];
     if (files.length === 0) return;
 
     const what = files.length === 1 ? files[0].file.path : `${files.length} files`;
+    const keepsStaged = files.some((f) => hasStaged(f.file));
     const ok = await vscode.window.showWarningMessage(
-      `Discard changes to ${what}? This cannot be undone.`,
-      { modal: true },
+      `Discard ${keepsStaged ? 'unstaged ' : ''}changes to ${what}? This cannot be undone.`,
+      { modal: true, detail: keepsStaged ? 'Staged changes are kept.' : undefined },
       'Discard',
     );
     if (ok !== 'Discard') return;
@@ -176,6 +239,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   register('sourcestudio.showKeymap', async () => {
     const rows: [string, string][] = [
       ['space', 'Stage / unstage selection'],
+      ['enter', 'Open diff (Files view)'],
       ['a', 'Stage all'],
       ['d', 'Discard selection'],
       ['c', 'Commit'],
@@ -235,15 +299,30 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
 // ------------------------------------------------------------------ helpers
 
-/** Groups nodes by repository and runs `fn` with the file paths under them, then refreshes. */
-async function withPaths(nodes: FileNode[], fn: (repo: GitRepository, paths: string[]) => Promise<void>): Promise<void> {
+/** The longest gap between the two clicks of a double-click (the default on macOS and Windows). */
+const DOUBLE_CLICK_MS = 500;
+
+function isFileNode(x: unknown): x is FileNode {
+  return typeof x === 'object' && x !== null && 'type' in x && 'area' in x && 'repo' in x;
+}
+
+/**
+ * Groups nodes by repository and runs `fn` with the file paths under them, then refreshes. `treeFilter` picks
+ * which files of a tree layout row to include.
+ */
+async function withPaths(
+  nodes: FileNode[],
+  fn: (repo: GitRepository, paths: string[]) => Promise<void>,
+  treeFilter: (f: FileStatus) => boolean = () => true,
+): Promise<void> {
   const byRepo = new Map<GitRepository, Set<string>>();
   for (const n of nodes) {
     const set = byRepo.get(n.repo) ?? new Set<string>();
-    for (const f of filesUnder(n)) set.add(f.path);
+    for (const f of filesUnder(n)) if (n.area !== 'tree' || treeFilter(f)) set.add(f.path);
     byRepo.set(n.repo, set);
   }
   for (const [repo, paths] of byRepo) {
+    if (paths.size === 0) continue;
     try {
       await fn(repo, [...paths]);
     } finally {

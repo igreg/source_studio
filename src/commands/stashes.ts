@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { openRefDiff } from '../diff/openDiff';
 import { GitError } from '../git/exec';
 import { RepoManager } from '../model/repoManager';
-import { StashesView, StashNode } from '../views/stashesView';
+import { StashesView, StashNode, isStashNode } from '../views/stashesView';
 import { confirm, registerSafe, requireActive } from './util';
 
 interface Deps {
@@ -11,7 +11,11 @@ interface Deps {
 }
 
 export function registerStashCommands(context: vscode.ExtensionContext, { repos, stashesView }: Deps): void {
-  const target = (node?: StashNode) => node ?? stashesView.selected;
+  /**
+   * The clicked node, or the focused row that the Stashes keybindings pass (VS Code turns their
+   * `$focusedTreeItem` args into it, as arrow keys move the focus but not the selection), else the selection.
+   */
+  const target = (node?: unknown): StashNode | undefined => (isStashNode(node) ? node : stashesView.selected);
 
   /** Apply/pop can fail on conflicts; surface that like merge does. */
   const applyLike = async (node: StashNode, pop: boolean) => {
@@ -32,10 +36,15 @@ export function registerStashCommands(context: vscode.ExtensionContext, { repos,
     }
   };
 
-  registerSafe(context, 'sourcestudio.showStash', async (node?: StashNode) => {
+  registerSafe(context, 'sourcestudio.showStash', async (node?: StashNode, opts?: unknown) => {
     const t = target(node);
     if (!t) return;
     await openRefDiff(t.repo, `${t.stash.ref}^`, t.stash.ref, `${t.stash.ref}: ${t.stash.message}`);
+    // A click on a row passes { preserveFocus: true }. The multi-diff editor has no such option and takes the
+    // focus, so hand it back to keep the view's keys (Space, g, d) working after a click.
+    if (!Array.isArray(opts) && (opts as { preserveFocus?: boolean } | undefined)?.preserveFocus === true) {
+      await vscode.commands.executeCommand('sourcestudio.stashes.focus');
+    }
   });
 
   registerSafe(context, 'sourcestudio.applyStash', async (node?: StashNode) => {

@@ -9,6 +9,10 @@ export interface WorktreeNode {
   repo: GitRepository;
 }
 
+export function isWorktreeNode(x: unknown): x is WorktreeNode {
+  return typeof x === 'object' && x !== null && 'worktree' in x && 'repo' in x;
+}
+
 export class WorktreesView implements vscode.TreeDataProvider<WorktreeNode>, vscode.Disposable {
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<WorktreeNode | undefined>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;

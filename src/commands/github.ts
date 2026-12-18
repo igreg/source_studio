@@ -25,7 +25,7 @@ export function registerGitHubCommands(context: vscode.ExtensionContext, { repos
 
   /** `o` in Branches: open the branch's PR, or the compare page to create one. */
   registerSafe(context, 'sourcestudio.openPullRequest', async (node?: BranchNode) => {
-    const n = node?.type === 'branch' ? node : branchesView.selectedBranch;
+    const n = branchesView.branchFor(node);
     const repo = n?.repo ?? requireActive(repos);
     if (!repo) return;
     const branch = n?.branch ?? repo.currentBranch;
@@ -62,7 +62,7 @@ export function registerGitHubCommands(context: vscode.ExtensionContext, { repos
   });
 
   registerSafe(context, 'sourcestudio.copyPullRequestUrl', async (node?: BranchNode) => {
-    const n = node?.type === 'branch' ? node : branchesView.selectedBranch;
+    const n = branchesView.branchFor(node);
     if (!n) return;
     const name = n.branch.remote ? n.branch.name.slice(n.branch.remote.length + 1) : n.branch.name;
     const pr = github.pullFor(n.repo, name);

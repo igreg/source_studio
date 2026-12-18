@@ -9,6 +9,10 @@ export interface StashNode {
   repo: GitRepository;
 }
 
+export function isStashNode(x: unknown): x is StashNode {
+  return typeof x === 'object' && x !== null && 'stash' in x && 'repo' in x;
+}
+
 export class StashesView implements vscode.TreeDataProvider<StashNode>, vscode.Disposable {
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<StashNode | undefined>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
@@ -49,7 +53,7 @@ export class StashesView implements vscode.TreeDataProvider<StashNode>, vscode.D
     item.description = `${stash.ref}  ${relativeAge(stash.date)}`;
     item.iconPath = new vscode.ThemeIcon('archive');
     item.contextValue = 'stash';
-    item.command = { command: 'sourcestudio.showStash', title: 'Show Stash', arguments: [{ stash, repo }] };
+    item.command = { command: 'sourcestudio.showStash', title: 'Show Stash', arguments: [{ stash, repo }, { preserveFocus: true }] };
     return item;
   }
 

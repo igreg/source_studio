@@ -12,9 +12,9 @@ interface Deps {
 }
 
 export function registerBranchCommands(context: vscode.ExtensionContext, { repos, branchesView }: Deps): void {
-  /** Resolves the branch a command acts on: the clicked node, else the selection. */
+  /** Resolves the branch a command acts on: the clicked or focused row, else the selection. */
   const target = (node?: BranchNode): { repo: GitRepository; branch: Branch } | undefined => {
-    const n = node?.type === 'branch' ? node : branchesView.selectedBranch;
+    const n = branchesView.branchFor(node);
     return n ? { repo: n.repo, branch: n.branch } : undefined;
   };
 

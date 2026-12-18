@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { GitRepository } from '../git/repository';
-import { Area, ChangedFile, FileStatus } from '../git/types';
+import { ChangedFile, FileStatus, FilesArea } from '../git/types';
 import { gitUri } from './gitContentProvider';
 
 interface DiffSides {
@@ -10,8 +10,8 @@ interface DiffSides {
   label: string;
 }
 
-/** Works out the before/after URIs for a file in a given area. */
-export function diffSides(repo: GitRepository, file: FileStatus, area: Area): DiffSides | undefined {
+/** Works out the before/after URIs for a file in a given area. `tree` compares HEAD with the working tree. */
+export function diffSides(repo: GitRepository, file: FileStatus, area: FilesArea): DiffSides | undefined {
   const working = repo.fileUri(file.path);
   const index = gitUri(repo.root, file.path, ':0');
   const head = gitUri(repo.root, file.origPath ?? file.path, 'HEAD');
@@ -30,24 +30,37 @@ export function diffSides(repo: GitRepository, file: FileStatus, area: Area): Di
         right: file.worktree === 'D' ? empty(file.path) : working,
         label: 'Index ↔ Working Tree',
       };
+    case 'tree':
+      if (file.kind !== 'tracked') return undefined; // untracked: open the file; conflicted: the merge editor
+      return {
+        left: file.index === 'A' ? empty(file.path) : head,
+        right: file.worktree === 'D' || (file.index === 'D' && file.worktree === '.') ? empty(file.path) : working,
+        label: 'HEAD ↔ Working Tree',
+      };
     case 'untracked':
     case 'conflicted':
       return undefined; // open the file directly instead
   }
 }
 
-export async function openFileDiff(repo: GitRepository, file: FileStatus, area: Area, preview = true): Promise<void> {
+export async function openFileDiff(
+  repo: GitRepository,
+  file: FileStatus,
+  area: FilesArea,
+  preview = true,
+  preserveFocus = false,
+): Promise<void> {
   const sides = diffSides(repo, file, area);
   if (!sides) {
-    await vscode.window.showTextDocument(repo.fileUri(file.path), { preview });
+    await vscode.window.showTextDocument(repo.fileUri(file.path), { preview, preserveFocus });
     return;
   }
   const title = `${path.basename(file.path)} (${sides.label})`;
-  await vscode.commands.executeCommand('vscode.diff', sides.left, sides.right, title, { preview });
+  await vscode.commands.executeCommand('vscode.diff', sides.left, sides.right, title, { preview, preserveFocus });
 }
 
 /** Opens every file in one multi-diff editor (VS Code 1.86+). */
-export async function openMultiDiff(repo: GitRepository, files: FileStatus[], area: Area, title: string): Promise<void> {
+export async function openMultiDiff(repo: GitRepository, files: FileStatus[], area: FilesArea, title: string): Promise<void> {
   const resources: [vscode.Uri, vscode.Uri | undefined, vscode.Uri | undefined][] = files.map((f) => {
     const sides = diffSides(repo, f, area);
     const working = repo.fileUri(f.path);

@@ -10,6 +10,10 @@ export type BranchNode =
   | { type: 'remote'; name: string; repo: GitRepository }
   | { type: 'branch'; branch: Branch; repo: GitRepository };
 
+function isBranchNode(x: unknown): x is BranchNode {
+  return typeof x === 'object' && x !== null && 'type' in x && 'repo' in x;
+}
+
 export class BranchesView implements vscode.TreeDataProvider<BranchNode>, vscode.Disposable {
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<BranchNode | undefined>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
@@ -38,6 +42,17 @@ export class BranchesView implements vscode.TreeDataProvider<BranchNode>, vscode
   get selectedBranch(): Extract<BranchNode, { type: 'branch' }> | undefined {
     const [node] = this.treeView.selection;
     return node?.type === 'branch' ? node : undefined;
+  }
+
+  /**
+   * The branch a command acts on: the node it was given, which is the clicked row or, for the Branches
+   * keybindings, the focused row (VS Code turns their `$focusedTreeItem` args into it, as arrow keys move the
+   * focus but not the selection). A focused group or remote row is not a branch, so it gives none rather than
+   * a selection out of sight. With no node, the selection.
+   */
+  branchFor(node?: unknown): Extract<BranchNode, { type: 'branch' }> | undefined {
+    if (isBranchNode(node)) return node.type === 'branch' ? node : undefined;
+    return this.selectedBranch;
   }
 
   private refresh(): void {
