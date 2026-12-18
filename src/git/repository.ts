@@ -441,11 +441,6 @@ export class GitRepository implements vscode.Disposable {
     return stdout;
   }
 
-  /** The full staged diff (HEAD→index), as `git diff --cached` prints it. */
-  async stagedDiff(): Promise<string> {
-    return (await this.run(['diff', '--cached', '--no-color', '--no-ext-diff'])).stdout;
-  }
-
   /** Applies a `-U0` patch to the index (`cached`) or the worktree, optionally in reverse. */
   async applyPatch(patch: string, opts: { cached?: boolean; reverse?: boolean }): Promise<void> {
     const args = ['apply', '--unidiff-zero', '--whitespace=nowarn'];

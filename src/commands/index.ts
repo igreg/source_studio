@@ -5,10 +5,10 @@ import { GitError } from '../git/exec';
 import { GitRepository } from '../git/repository';
 import { FileStatus, hasStaged, hasUnstaged } from '../git/types';
 import { RepoManager } from '../model/repoManager';
-import { CommitPanel } from '../views/commitPanel';
+import { CommitPanel, splitMessage } from '../views/commitPanel';
 import { FileNode, FilesLayout, FilesView, filesUnder } from '../views/filesView';
 import { repoSummary } from '../views/reposView';
-import { generateCommitMessage } from './messageCommand';
+import { chooseGenerator, generateCommitMessage, trackAvailability } from './messageGenerator';
 import { registerSafe, requireActive as requireActiveRepo, withProgress } from './util';
 
 interface Deps {
@@ -202,19 +202,14 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     CommitPanel.show(repos, repo, deps.state, deps.extensionUri);
   });
 
-  register('sourcestudio.commitWithGeneratedMessage', async () => {
+  /**
+   * Commits the staged files with a message from VS Code's commit message generator (see messageGenerator.ts).
+   * With `review`, or when `sourcestudio.commit.confirmGeneratedMessage` is on, the message opens in the commit
+   * panel instead, to edit or commit from there.
+   */
+  const commitWithGeneratedMessage = async (review: boolean) => {
     const repo = requireActive();
     if (!repo) return;
-    const cfg = vscode.workspace.getConfiguration('sourcestudio.commit', vscode.Uri.file(repo.root));
-    const command = cfg.get<string>('messageCommand', '').trim();
-    if (!command) {
-      const choice = await vscode.window.showInformationMessage(
-        'Set sourcestudio.commit.messageCommand to the shell command that prints your commit message.',
-        'Open Settings',
-      );
-      if (choice) await vscode.commands.executeCommand('workbench.action.openSettings', 'sourcestudio.commit.messageCommand');
-      return;
-    }
 
     await repo.refresh();
     if (!repo.status.files.some((f) => f.index !== '.' && f.kind === 'tracked')) {
@@ -228,38 +223,25 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       await repo.refresh();
     }
 
-    let message: string;
-    try {
-      message = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Generating commit message for ${repo.name}…`, cancellable: true },
-        (_progress, token) => generateCommitMessage(repo, command, token),
-      );
-    } catch (e) {
-      if (e instanceof vscode.CancellationError) return;
-      throw e;
-    }
+    const message = await generateCommitMessage(repo);
+    if (!message) return;
 
-    if (cfg.get<boolean>('confirmGeneratedMessage', true)) {
-      const choice = await vscode.window.showInformationMessage(
-        `Commit to ${repo.status.head} in ${repo.name}?`,
-        { modal: true, detail: message },
-        'Commit',
-        'Edit…',
-      );
-      if (!choice) return;
-      if (choice === 'Edit…') {
-        const [subject, ...rest] = message.split('\n');
-        const body = rest.join('\n').replace(/^\n+/, '');
-        CommitPanel.show(repos, repo, deps.state, deps.extensionUri, { subject, body });
-        return;
-      }
+    const cfg = vscode.workspace.getConfiguration('sourcestudio.commit', vscode.Uri.file(repo.root));
+    if (review || cfg.get<boolean>('confirmGeneratedMessage', true)) {
+      CommitPanel.show(repos, repo, deps.state, deps.extensionUri, { ...splitMessage(message), keepComments: true });
+      return;
     }
 
     // 'whitespace' cleanup keeps lines starting with '#', which a generated message may use for headings or issue refs.
     await withProgress(`Committing ${repo.name}…`, () => repo.commit(message, { cleanup: 'whitespace' }));
     await repo.refresh();
     vscode.window.setStatusBarMessage(`Committed: ${message.split('\n')[0]}`, 4000);
-  });
+  };
+
+  register('sourcestudio.commitWithGeneratedMessage', () => commitWithGeneratedMessage(false));
+  register('sourcestudio.reviewGeneratedCommitMessage', () => commitWithGeneratedMessage(true));
+  register('sourcestudio.chooseCommitMessageGenerator', () => chooseGenerator());
+  trackAvailability(context);
 
   register('sourcestudio.push', async () => {
     const repo = requireActive();
@@ -303,7 +285,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       ['a', 'Stage all'],
       ['d', 'Discard selection'],
       ['c', 'Commit'],
-      ['C', 'Commit staged files with a message from sourcestudio.commit.messageCommand'],
+      ['C', 'Commit staged files with a generated message (review first if confirmGeneratedMessage is on)'],
+      ['alt+shift+c', 'Generate a commit message and review it in the commit panel'],
       ['P', 'Push'],
       ['p', 'Pull'],
       ['f', 'Fetch'],
