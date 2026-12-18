@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { GitError } from '../git/exec';
 import { RepoManager } from '../model/repoManager';
-import { WorktreeNode, WorktreesView } from '../views/worktreesView';
+import { WorktreeNode, WorktreesView, isWorktreeNode } from '../views/worktreesView';
 import { confirm, registerSafe, requireActive, withProgress } from './util';
 
 interface Deps {
@@ -11,7 +11,11 @@ interface Deps {
 }
 
 export function registerWorktreeCommands(context: vscode.ExtensionContext, { repos, worktreesView }: Deps): void {
-  const target = (node?: WorktreeNode) => node ?? worktreesView.selected;
+  /**
+   * The clicked node, or the focused row that the Worktrees keybindings pass (VS Code turns their
+   * `$focusedTreeItem` args into it, as arrow keys move the focus but not the selection), else the selection.
+   */
+  const target = (node?: unknown): WorktreeNode | undefined => (isWorktreeNode(node) ? node : worktreesView.selected);
 
   registerSafe(context, 'sourcestudio.switchWorktree', async (node?: WorktreeNode) => {
     const t = target(node);

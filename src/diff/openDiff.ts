@@ -36,14 +36,20 @@ export function diffSides(repo: GitRepository, file: FileStatus, area: Area): Di
   }
 }
 
-export async function openFileDiff(repo: GitRepository, file: FileStatus, area: Area, preview = true): Promise<void> {
+export async function openFileDiff(
+  repo: GitRepository,
+  file: FileStatus,
+  area: Area,
+  preview = true,
+  preserveFocus = false,
+): Promise<void> {
   const sides = diffSides(repo, file, area);
   if (!sides) {
-    await vscode.window.showTextDocument(repo.fileUri(file.path), { preview });
+    await vscode.window.showTextDocument(repo.fileUri(file.path), { preview, preserveFocus });
     return;
   }
   const title = `${path.basename(file.path)} (${sides.label})`;
-  await vscode.commands.executeCommand('vscode.diff', sides.left, sides.right, title, { preview });
+  await vscode.commands.executeCommand('vscode.diff', sides.left, sides.right, title, { preview, preserveFocus });
 }
 
 /** Opens every file in one multi-diff editor (VS Code 1.86+). */

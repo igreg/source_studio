@@ -121,7 +121,8 @@ export class FilesView implements vscode.TreeDataProvider<FileNode>, vscode.Disp
         item.tooltip = `${f.path}\n${describe(letter)} (${node.area})`;
         item.contextValue = `file:${node.area}`;
         item.checkboxState = checkboxFor(node.area);
-        item.command = { command: 'sourcestudio.openDiff', title: 'Open Diff', arguments: [node] };
+        // Keep keyboard focus in the view, so the view's keys (Space, d, ...) still apply after a click.
+        item.command = { command: 'sourcestudio.openDiff', title: 'Open Diff', arguments: [node, { preserveFocus: true }] };
         return item;
       }
     }

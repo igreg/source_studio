@@ -1186,7 +1186,11 @@
 			{
 				"command": "sourcestudio.toggleStage",
 				"key": "space",
-				"when": "focusedView == sourcestudio.files && !inputFocus"
+				"when": "focusedView == sourcestudio.files && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.files",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.stageAll",
@@ -1196,7 +1200,11 @@
 			{
 				"command": "sourcestudio.discard",
 				"key": "d",
-				"when": "focusedView == sourcestudio.files && !inputFocus"
+				"when": "focusedView == sourcestudio.files && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.files",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.commit",
@@ -1241,7 +1249,11 @@
 			{
 				"command": "sourcestudio.checkoutBranch",
 				"key": "space",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.newBranch",
@@ -1251,27 +1263,47 @@
 			{
 				"command": "sourcestudio.deleteBranch",
 				"key": "d",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.renameBranch",
 				"key": "shift+r",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.rebaseOnto",
 				"key": "r",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.mergeInto",
 				"key": "shift+m",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.setUpstream",
 				"key": "u",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.branches.focus",
@@ -1296,7 +1328,11 @@
 			{
 				"command": "sourcestudio.switchWorktree",
 				"key": "space",
-				"when": "focusedView == sourcestudio.worktrees && !inputFocus"
+				"when": "focusedView == sourcestudio.worktrees && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.worktrees",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.addWorktree",
@@ -1306,22 +1342,38 @@
 			{
 				"command": "sourcestudio.removeWorktree",
 				"key": "d",
-				"when": "focusedView == sourcestudio.worktrees && !inputFocus"
+				"when": "focusedView == sourcestudio.worktrees && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.worktrees",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.applyStash",
 				"key": "space",
-				"when": "focusedView == sourcestudio.stashes && !inputFocus"
+				"when": "focusedView == sourcestudio.stashes && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.stashes",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.popStash",
 				"key": "g",
-				"when": "focusedView == sourcestudio.stashes && !inputFocus"
+				"when": "focusedView == sourcestudio.stashes && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.stashes",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.dropStash",
 				"key": "d",
-				"when": "focusedView == sourcestudio.stashes && !inputFocus"
+				"when": "focusedView == sourcestudio.stashes && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.stashes",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.createStash",
@@ -1376,7 +1428,11 @@
 			{
 				"command": "sourcestudio.openPullRequest",
 				"key": "o",
-				"when": "focusedView == sourcestudio.branches && !inputFocus"
+				"when": "focusedView == sourcestudio.branches && !inputFocus",
+				"args": {
+					"$treeViewId": "sourcestudio.branches",
+					"$focusedTreeItem": true
+				}
 			},
 			{
 				"command": "sourcestudio.openOnGitHub",

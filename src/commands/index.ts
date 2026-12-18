@@ -19,11 +19,19 @@ interface Deps {
 export function registerCommands(context: vscode.ExtensionContext, deps: Deps): void {
   const { repos, filesView } = deps;
 
-  /** Resolves the nodes a command should act on: explicit args, else the tree selection. */
-  const targets = (node?: FileNode, nodes?: FileNode[]): FileNode[] => {
-    if (nodes?.length) return nodes;
-    if (node) return [node];
-    return [...filesView.selection];
+  /**
+   * Resolves the nodes a command should act on.
+   *
+   * Menus pass the clicked node and the selection. The Files view keybindings pass the focused row (VS Code
+   * turns their `$focusedTreeItem` args into it), because arrow keys move the focus but not the selection.
+   * A focused row inside a multi-selection acts on the whole selection, as a context menu would. Anything
+   * else falls back to the selection.
+   */
+  const targets = (node?: unknown, nodes?: unknown): FileNode[] => {
+    if (Array.isArray(nodes) && nodes.length) return nodes.filter(isFileNode);
+    const selection = [...filesView.selection];
+    if (isFileNode(node)) return selection.length > 1 && selection.includes(node) ? selection : [node];
+    return selection;
   };
 
   const requireActive = () => requireActiveRepo(repos);
@@ -45,13 +53,15 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   // ---------------------------------------------------------------- files
 
-  register('sourcestudio.openDiff', async (node?: FileNode) => {
+  register('sourcestudio.openDiff', async (node?: FileNode, opts?: unknown) => {
     const [first] = targets(node);
     if (!first || first.type === 'group') return;
+    // A click on a row passes { preserveFocus: true }; menus pass the selection array here instead.
+    const preserveFocus = !Array.isArray(opts) && (opts as { preserveFocus?: boolean } | undefined)?.preserveFocus === true;
     if (first.type === 'file' && first.area === 'conflicted') {
       await openConflict(first.repo, first.file);
     } else if (first.type === 'file') {
-      await openFileDiff(first.repo, first.file, first.area);
+      await openFileDiff(first.repo, first.file, first.area, true, preserveFocus);
     } else {
       await openMultiDiff(first.repo, filesUnder(first), first.area, `${first.relPath} (${first.area})`);
     }
@@ -236,6 +246,10 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 // ------------------------------------------------------------------ helpers
 
 /** Groups nodes by repository and runs `fn` with the file paths under them, then refreshes. */
+function isFileNode(x: unknown): x is FileNode {
+  return typeof x === 'object' && x !== null && 'type' in x && 'area' in x && 'repo' in x;
+}
+
 async function withPaths(nodes: FileNode[], fn: (repo: GitRepository, paths: string[]) => Promise<void>): Promise<void> {
   const byRepo = new Map<GitRepository, Set<string>>();
   for (const n of nodes) {
