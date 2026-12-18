@@ -15,6 +15,7 @@ import {
 import { ignoreCommandsFor } from '../commands/util';
 import { GIT_SCHEME, parseGitUri } from '../diff/gitContentProvider';
 import { RepoManager } from '../model/repoManager';
+import { onDidChangeViewTitles, viewTitle } from './viewTitle';
 
 export type FileNode =
   | { type: 'group'; area: Area; repo: GitRepository }
@@ -95,6 +96,7 @@ export class FilesView implements vscode.TreeDataProvider<FileNode>, vscode.File
       this.treeView,
       vscode.window.registerFileDecorationProvider(this),
       repos.onDidChangeActive(() => this.refresh()),
+      onDidChangeViewTitles(() => this.refresh()),
       repos.onDidChangeStatus((r) => {
         this.updateBadge();
         if (r === repos.active) this.refresh();
@@ -132,7 +134,7 @@ export class FilesView implements vscode.TreeDataProvider<FileNode>, vscode.File
     const repo = this.repos.active;
     this.layout = filesLayout();
     void vscode.commands.executeCommand('setContext', 'sourcestudio.filesLayout', this.layout);
-    this.treeView.title = repo ? `Files — ${repo.name}` : 'Files';
+    this.treeView.title = viewTitle('Files', repo);
     this.treeView.message = repo && repo.status.files.length === 0 ? 'Working tree clean' : undefined;
     this.roots = [];
     this.parents = new Map();

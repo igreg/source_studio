@@ -3,6 +3,7 @@ import { relativeAge } from '../commands/util';
 import { GitRepository } from '../git/repository';
 import { Stash } from '../git/types';
 import { RepoManager } from '../model/repoManager';
+import { onDidChangeViewTitles, viewTitle } from './viewTitle';
 
 export interface StashNode {
   stash: Stash;
@@ -24,6 +25,7 @@ export class StashesView implements vscode.TreeDataProvider<StashNode>, vscode.D
     this.disposables.push(
       this.treeView,
       repos.onDidChangeActive(() => this.refresh()),
+      onDidChangeViewTitles(() => this.refresh()),
       repos.onDidChangeStatus((r) => {
         if (r === repos.active) this.refresh();
       }),
@@ -37,7 +39,7 @@ export class StashesView implements vscode.TreeDataProvider<StashNode>, vscode.D
 
   private refresh(): void {
     const repo = this.repos.active;
-    this.treeView.title = repo ? `Stashes — ${repo.name}` : 'Stashes';
+    this.treeView.title = viewTitle('Stashes', repo);
     this.treeView.message = repo && repo.stashes.length === 0 ? 'No stashes' : undefined;
     this._onDidChangeTreeData.fire(undefined);
   }

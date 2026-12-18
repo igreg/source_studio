@@ -321,6 +321,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       ['g', 'Reset to commit (soft/mixed/hard)'],
       ['y', 'Copy SHA'],
       ['a', 'Toggle all branches'],
+      ['b', 'Choose which branches to show'],
       ['o', 'Open commit on GitHub'],
       ['s / f', 'Squash / fixup into parent'],
       ['r', 'Reword'],

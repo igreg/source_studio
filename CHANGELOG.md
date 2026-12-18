@@ -14,7 +14,20 @@
 - Generate Commit Message and Review (`alt+shift+c`): opens the generated message in the commit panel, whatever `sourcestudio.commit.confirmGeneratedMessage` says
 - Source Studio: Choose Commit Message Generator, for when several are installed
 - New settings: `sourcestudio.commit.messageGenerator`, `sourcestudio.commit.confirmGeneratedMessage`
+- Commits view: choose which branches to show, like VS Code's Graph view, with the branch button in the title bar or `b`: All, Auto (the checked-out branch), or any mix of local and remote branches. The choice is remembered per repository and shown after the panel title; `a` still toggles all branches
+- Commits view: branch labels are limited to the branches shown and their upstreams; set `sourcestudio.commits.refLabels` to `all` to label every branch, as before
+- Commits view: a tag button in the title bar shows or hides tag labels (`sourcestudio.commits.showTags`)
+- Commits view: a person button in the title bar shows or hides the author column (`sourcestudio.commits.columns.author`)
+- Commits view: `origin/HEAD` (any remote's HEAD) is never labelled, even with All branches
+- Commits view: each row's labels and subject start right after that row's own graph lanes, next to its dot, instead of after the widest part of the graph; `sourcestudio.commits.alignText` brings back the single column
+- Commits view: the graph is redrawn after VS Code's Graph view, with narrower lanes, thin rails with rounded corners, a thick ring for the checked-out commit, a thin ring for unpushed commits and a ring with a dot for merges
+- Commits view: lane colours follow VS Code's Graph: the checked-out branch's lane is blue, its upstream's purple, and other lanes cycle through VS Code's graph colours, so theme changes to them apply here too
+- Commits view: each dot has a ring in the background colour that sets it apart from its rails, and takes the dot's colour when its row is hovered or selected
+- Commits view: remote branch labels are white on green instead of a grey outline; new theme colours `sourcestudio.commits.remoteBranchBackground` and `sourcestudio.commits.remoteBranchForeground`
+- Commits view: settings to show or hide the author, date and hash columns (`sourcestudio.commits.columns.author`, `.date`, `.sha`); hover the date for the full timestamp
+- New setting `sourcestudio.showRepositoryInTitles`: turn it off to hide the repository name after the Files, Branches, Worktrees, Commits and Stashes panel titles
 - Fixed: `space` and the single-key actions in the Files, Branches, Worktrees and Stashes views acted on the last clicked row instead of the highlighted one
+- Fixed: in the Commits view, local branches with a `/` in their name (such as `feature/x`) were styled as remote branches
 - Fixed: clicking a file or a stash moved the keyboard focus to the diff, so the view's keys stopped working
 
 ## 1.2.0

@@ -25,6 +25,19 @@ export function registerCommitCommands(context: vscode.ExtensionContext, { repos
     return repo ? { repo, ...ctx } : undefined;
   };
 
+  registerSafe(context, 'sourcestudio.chooseCommitsBranches', () => commitsView.chooseBranches());
+
+  /** Sets a `sourcestudio.commits.*` toggle where it is defined, so a workspace value isn't left overriding it. */
+  const setToggle = async (key: string, on: boolean) => {
+    const cfg = vscode.workspace.getConfiguration('sourcestudio.commits');
+    const target = cfg.inspect<boolean>(key)?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    await cfg.update(key, on, target);
+  };
+  registerSafe(context, 'sourcestudio.commits.hideTags', () => setToggle('showTags', false));
+  registerSafe(context, 'sourcestudio.commits.showTags', () => setToggle('showTags', true));
+  registerSafe(context, 'sourcestudio.commits.hideAuthors', () => setToggle('columns.author', false));
+  registerSafe(context, 'sourcestudio.commits.showAuthors', () => setToggle('columns.author', true));
+
   registerSafe(context, 'sourcestudio.showCommit', async (arg?: CommitContext | WebviewContext) => {
     const t = resolve(arg);
     if (!t) return;
