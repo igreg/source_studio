@@ -236,6 +236,7 @@ npm run watch        # rebuild on save
 # F5 in VS Code → "Run Extension"
 npm run typecheck    # tsc --noEmit
 npm run package      # build a .vsix
+npm run install-local -- --profile Work   # build and install it into your VS Code (profile optional)
 ```
 
 The code is plain TypeScript bundled with esbuild: `src/git/` wraps git and parses its porcelain output, `src/views/` holds the six panels, `src/commands/` the actions, `src/blame/` the annotations, and `src/github/` the GitHub API client and PR/check cache. See `CHANGELOG.md` for release notes.

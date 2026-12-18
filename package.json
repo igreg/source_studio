@@ -1812,6 +1812,7 @@
 		"watch": "node esbuild.mjs --watch",
 		"typecheck": "tsc --noEmit",
 		"package": "vsce package",
+		"install-local": "node install-local.mjs",
 		"publish": "vsce publish"
 	},
 	"devDependencies": {

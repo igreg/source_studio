@@ -3,6 +3,7 @@
 src/**
 node_modules/**
 esbuild.mjs
+install-local.mjs
 tsconfig.json
 **/*.map
 media/icon.png
