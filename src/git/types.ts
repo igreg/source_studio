@@ -137,11 +137,25 @@ export interface Commit {
   sha: string;
   parents: string[];
   author: string;
+  /** Author email, used to look up an avatar. */
+  email: string;
   /** Unix seconds. */
   date: number;
-  /** Decorations from %D: `HEAD -> main`, `origin/main`, `tag: v1.0`. */
-  refs: string[];
+  /** Refs pointing at this commit, from `%D` with `--decorate=full`. */
+  refs: CommitRef[];
   subject: string;
+}
+
+/** A ref decorating a commit in the log. */
+export interface CommitRef {
+  /** Short name as shown: `main`, `origin/main`, `v1.0`, `HEAD`. */
+  name: string;
+  /** Full ref name: `refs/heads/main`, `refs/remotes/origin/main`, `refs/tags/v1.0`, or `HEAD` when detached. */
+  full: string;
+  /** `head` is a detached HEAD; `other` is anything outside heads, remotes and tags (such as `refs/stash`). */
+  kind: 'head' | 'branch' | 'remote' | 'tag' | 'other';
+  /** The checked-out branch (`HEAD -> refs/heads/main`). */
+  current: boolean;
 }
 
 export type ResetMode = 'soft' | 'mixed' | 'hard';

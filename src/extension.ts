@@ -31,7 +31,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const branchesView = new BranchesView(repos, github);
   const worktreesView = new WorktreesView(repos);
   const stashesView = new StashesView(repos);
-  const commitsView = new CommitsView(repos, context.extensionUri);
+  const commitsView = new CommitsView(repos, github, context.extensionUri);
   const statusBar = new StatusBar(repos);
   const blame = new BlameController(repos, context.globalState);
 

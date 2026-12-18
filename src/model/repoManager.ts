@@ -25,7 +25,8 @@ export class RepoManager implements vscode.Disposable {
   private repoDisposables = new Map<string, vscode.Disposable[]>();
   private disposables: vscode.Disposable[] = [];
 
-  constructor(private readonly state: vscode.Memento) {
+  /** Workspace state, also used by views to remember per-repository choices. */
+  constructor(readonly state: vscode.Memento) {
     this.disposables.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.rescan()),
       vscode.workspace.onDidChangeConfiguration((e) => {

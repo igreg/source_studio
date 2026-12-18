@@ -4,6 +4,7 @@ import { GitRepository } from '../git/repository';
 import { Branch } from '../git/types';
 import { GitHubService } from '../github/githubService';
 import { RepoManager } from '../model/repoManager';
+import { onDidChangeViewTitles, viewTitle } from './viewTitle';
 
 export type BranchNode =
   | { type: 'group'; kind: 'local' | 'remotes'; repo: GitRepository }
@@ -28,6 +29,7 @@ export class BranchesView implements vscode.TreeDataProvider<BranchNode>, vscode
     this.disposables.push(
       this.treeView,
       repos.onDidChangeActive(() => this.refresh()),
+      onDidChangeViewTitles(() => this.refresh()),
       repos.onDidChangeStatus((r) => {
         if (r === repos.active) this.refresh();
       }),
@@ -57,7 +59,7 @@ export class BranchesView implements vscode.TreeDataProvider<BranchNode>, vscode
 
   private refresh(): void {
     const repo = this.repos.active;
-    this.treeView.title = repo ? `Branches — ${repo.name}` : 'Branches';
+    this.treeView.title = viewTitle('Branches', repo);
     this.treeView.message = repo?.operation ? `${capitalize(repo.operation)} in progress — resolve conflicts, then Continue or Abort.` : undefined;
     this._onDidChangeTreeData.fire(undefined);
   }

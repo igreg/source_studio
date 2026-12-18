@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { execGit, GitError } from './exec';
-import { Branch, ChangedFile, Commit, EMPTY_STATUS, FileStatus, Operation, ReflogEntry, RepoStatus, ResetMode, Stash, Worktree } from './types';
+import { Branch, ChangedFile, Commit, CommitRef, EMPTY_STATUS, FileStatus, Operation, ReflogEntry, RepoStatus, ResetMode, Stash, Worktree } from './types';
 
 /**
  * One git working tree. Caches the last parsed status and emits when it changes.
@@ -138,11 +138,12 @@ export class GitRepository implements vscode.Disposable {
     return path.resolve(this.root, stdout.trim());
   }
 
-  /** Commit history, child-before-parent, for HEAD or every ref. */
-  async log(opts: { all?: boolean; limit: number; skip?: number }): Promise<Commit[]> {
-    const args = ['log', `--format=${LOG_FORMAT}`, '--date-order', `-n${opts.limit}`];
+  /** Commit history, child-before-parent, for every ref (`all`), the given `refs`, or HEAD. */
+  async log(opts: { all?: boolean; refs?: string[]; limit: number; skip?: number }): Promise<Commit[]> {
+    // Full ref names in %D, so a local branch with a '/' in its name can be told apart from a remote one.
+    const args = ['log', `--format=${LOG_FORMAT}`, '--decorate=full', '--date-order', `-n${opts.limit}`];
     if (opts.skip) args.push(`--skip=${opts.skip}`);
-    args.push(opts.all ? '--all' : 'HEAD');
+    args.push(...(opts.all ? ['--all'] : opts.refs?.length ? opts.refs : ['HEAD']), '--');
     try {
       const { stdout } = await this.run(args);
       return parseLog(stdout);
@@ -347,6 +348,13 @@ export class GitRepository implements vscode.Disposable {
       if (e instanceof GitError) return undefined;
       throw e;
     }
+  }
+
+  /** How much changed between two refs, from `git diff --shortstat`. */
+  async shortStat(from: string, to: string): Promise<{ files: number; insertions: number; deletions: number }> {
+    const { stdout } = await this.run(['diff', '--shortstat', from, to]);
+    const n = (re: RegExp) => Number(re.exec(stdout)?.[1] ?? 0);
+    return { files: n(/(\d+) files? changed/), insertions: n(/(\d+) insertions?\(\+\)/), deletions: n(/(\d+) deletions?\(-\)/) };
   }
 
   /** Files changed between two refs (e.g. `stash@{0}^` and `stash@{0}`). */
@@ -629,24 +637,44 @@ export function parseBranches(out: string): Branch[] {
   return branches;
 }
 
-const LOG_FORMAT = '%H%x00%P%x00%an%x00%at%x00%D%x00%s';
+const LOG_FORMAT = '%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s';
 
 /** Parses `git log --format=LOG_FORMAT`. */
 export function parseLog(out: string): Commit[] {
   const commits: Commit[] = [];
   for (const line of out.split('\n')) {
     if (!line) continue;
-    const [sha, parents, author, date, refs, subject] = line.split('\0');
+    const [sha, parents, author, email, date, refs, subject] = line.split('\0');
     commits.push({
       sha,
       parents: parents ? parents.split(' ') : [],
       author,
+      email,
       date: Number(date),
-      refs: refs ? refs.split(', ').map((r) => r.replace(/^HEAD -> /, '')) : [],
+      refs: refs ? refs.split(', ').map(parseDecoration) : [],
       subject: subject ?? '',
     });
   }
   return commits;
+}
+
+/** One `%D` entry with `--decorate=full`: `HEAD`, `HEAD -> refs/heads/main`, `tag: refs/tags/v1`, `refs/remotes/origin/main`. */
+export function parseDecoration(entry: string): CommitRef {
+  if (entry === 'HEAD') return { name: 'HEAD', full: 'HEAD', kind: 'head', current: false };
+  let full = entry;
+  const current = full.startsWith('HEAD -> ');
+  if (current) full = full.slice('HEAD -> '.length);
+  if (full.startsWith('tag: ')) full = full.slice('tag: '.length);
+  full = full.replace(/ -> .*$/, ''); // another symbolic ref, such as `refs/remotes/origin/HEAD -> ...`
+  const kinds: [string, CommitRef['kind']][] = [
+    ['refs/heads/', 'branch'],
+    ['refs/remotes/', 'remote'],
+    ['refs/tags/', 'tag'],
+  ];
+  for (const [prefix, kind] of kinds) {
+    if (full.startsWith(prefix)) return { name: full.slice(prefix.length), full, kind, current };
+  }
+  return { name: full.replace(/^refs\//, ''), full, kind: 'other', current };
 }
 
 const REFLOG_FORMAT = '%H%x00%gd%x00%gs';

@@ -181,6 +181,53 @@
 				"icon": "$(check)"
 			},
 			{
+				"command": "sourcestudio.commits.hideTags",
+				"title": "Hide Tags",
+				"category": "Source Studio",
+				"icon": "$(tag)",
+				"enablement": "config.sourcestudio.commits.showTags"
+			},
+			{
+				"command": "sourcestudio.commits.showTags",
+				"title": "Show Tags",
+				"category": "Source Studio",
+				"icon": {
+					"light": "media/tag-hidden-light.svg",
+					"dark": "media/tag-hidden-dark.svg"
+				},
+				"enablement": "!config.sourcestudio.commits.showTags"
+			},
+			{
+				"command": "sourcestudio.commits.showAuthorNames",
+				"title": "Show Author Names",
+				"category": "Source Studio",
+				"icon": "$(account)",
+				"enablement": "!config.sourcestudio.commits.columns.author || config.sourcestudio.commits.authorStyle != 'name'"
+			},
+			{
+				"command": "sourcestudio.commits.hideAuthors",
+				"title": "Hide Authors",
+				"category": "Source Studio",
+				"icon": "$(whole-word)",
+				"enablement": "config.sourcestudio.commits.columns.author"
+			},
+			{
+				"command": "sourcestudio.commits.showAuthors",
+				"title": "Show Author Pictures",
+				"category": "Source Studio",
+				"icon": {
+					"light": "media/author-hidden-light.svg",
+					"dark": "media/author-hidden-dark.svg"
+				},
+				"enablement": "!config.sourcestudio.commits.columns.author || config.sourcestudio.commits.authorStyle != 'avatar'"
+			},
+			{
+				"command": "sourcestudio.chooseCommitsBranches",
+				"title": "Choose Branches to Show",
+				"category": "Source Studio",
+				"icon": "$(git-branch)"
+			},
+			{
 				"command": "sourcestudio.commitWithGeneratedMessage",
 				"title": "Commit Staged with Generated Message",
 				"category": "Source Studio",
@@ -857,14 +904,44 @@
 					"group": "navigation@8"
 				},
 				{
+					"command": "sourcestudio.chooseCommitsBranches",
+					"when": "view == sourcestudio.commits",
+					"group": "navigation@0"
+				},
+				{
+					"command": "sourcestudio.commits.hideTags",
+					"when": "view == sourcestudio.commits && config.sourcestudio.commits.showTags",
+					"group": "navigation@1"
+				},
+				{
+					"command": "sourcestudio.commits.showTags",
+					"when": "view == sourcestudio.commits && !config.sourcestudio.commits.showTags",
+					"group": "navigation@1"
+				},
+				{
+					"command": "sourcestudio.commits.showAuthorNames",
+					"when": "view == sourcestudio.commits && config.sourcestudio.commits.columns.author && config.sourcestudio.commits.authorStyle == 'avatar'",
+					"group": "navigation@2"
+				},
+				{
+					"command": "sourcestudio.commits.hideAuthors",
+					"when": "view == sourcestudio.commits && config.sourcestudio.commits.columns.author && config.sourcestudio.commits.authorStyle != 'avatar'",
+					"group": "navigation@2"
+				},
+				{
+					"command": "sourcestudio.commits.showAuthors",
+					"when": "view == sourcestudio.commits && !config.sourcestudio.commits.columns.author",
+					"group": "navigation@2"
+				},
+				{
 					"command": "sourcestudio.undo",
 					"when": "view == sourcestudio.commits",
-					"group": "navigation@1"
+					"group": "navigation@3"
 				},
 				{
 					"command": "sourcestudio.showReflog",
 					"when": "view == sourcestudio.commits",
-					"group": "navigation@2"
+					"group": "navigation@4"
 				},
 				{
 					"command": "sourcestudio.showReflog",
@@ -1511,6 +1588,11 @@
 					"default": "git",
 					"description": "Path to the git executable."
 				},
+				"sourcestudio.showRepositoryInTitles": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show the active repository's name after the Files, Branches, Worktrees, Commits and Stashes panel titles. Turn off to show the panel name only."
+				},
 				"sourcestudio.scanDepth": {
 					"type": "number",
 					"default": 3,
@@ -1549,6 +1631,70 @@
 					"type": "boolean",
 					"default": true,
 					"description": "Select the active editor's file in the Files view, as `explorer.autoReveal` does in the Explorer."
+				},
+				"sourcestudio.commits.alignText": {
+					"type": "boolean",
+					"default": false,
+					"description": "Line up the commit text of every row after the widest part of the graph. Off: each row's text starts right after its own lanes, as close to its dot as possible."
+				},
+				"sourcestudio.commits.showTags": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show tag labels next to commits in the Commits view. Also toggled by the tag button in the view's title bar."
+				},
+				"sourcestudio.commits.refLabels": {
+					"type": "string",
+					"enum": [
+						"selected",
+						"all"
+					],
+					"enumDescriptions": [
+						"Label only the branches shown (the checked-out branch for Auto, or the chosen ones) and their upstreams",
+						"Label every branch, remote branch and tag that points at a shown commit"
+					],
+					"default": "selected",
+					"description": "Which branch labels the Commits view shows next to commits. With All branches selected, every branch label is shown. Tags follow sourcestudio.commits.showTags."
+				},
+				"sourcestudio.commits.columns.author": {
+					"type": "boolean",
+					"default": true,
+					"markdownDescription": "Show the author column in the Commits view, styled by `#sourcestudio.commits.authorStyle#`. The author button in the view's title bar cycles through pictures, names and hidden."
+				},
+				"sourcestudio.commits.authorStyle": {
+					"type": "string",
+					"enum": [
+						"avatar",
+						"name",
+						"both"
+					],
+					"enumDescriptions": [
+						"A picture, with the name on hover: the author's GitHub avatar, or their initials on a coloured circle",
+						"The author's name",
+						"The picture followed by the name"
+					],
+					"default": "avatar",
+					"markdownDescription": "How the Commits view's author column shows each author. GitHub avatars need a GitHub remote and sign-in (see `sourcestudio.github.enabled`); other authors get their initials."
+				},
+				"sourcestudio.commits.hoverCard": {
+					"type": "boolean",
+					"default": true,
+					"markdownDescription": "Show an info card when the pointer rests on a commit in the Commits view: author, date, full message, changes, branches and tags, with links to open the commit, copy its hash or open it on GitHub. Once shown it follows the pointer from commit to commit. The delay is `#sourcestudio.commits.hoverCardDelay#`."
+				},
+				"sourcestudio.commits.hoverCardDelay": {
+					"type": "number",
+					"default": 2000,
+					"minimum": 0,
+					"markdownDescription": "How long, in milliseconds, the pointer must rest on a commit before its info card appears (`#sourcestudio.commits.hoverCard#`)."
+				},
+				"sourcestudio.commits.columns.date": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show the commit age column (for example 3d) in the Commits view. Hover it for the full date."
+				},
+				"sourcestudio.commits.columns.sha": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show the short commit hash column in the Commits view."
 				},
 				"sourcestudio.commit.branchPrefixPattern": {
 					"type": "string",
@@ -1608,6 +1754,26 @@
 			}
 		},
 		"colors": [
+			{
+				"id": "sourcestudio.commits.remoteBranchBackground",
+				"description": "Commits view: background of a remote branch label, such as origin/main.",
+				"defaults": {
+					"dark": "#16462D",
+					"light": "#16462D",
+					"highContrast": "#16462D",
+					"highContrastLight": "#16462D"
+				}
+			},
+			{
+				"id": "sourcestudio.commits.remoteBranchForeground",
+				"description": "Commits view: text of a remote branch label, such as origin/main.",
+				"defaults": {
+					"dark": "#FFFFFF",
+					"light": "#FFFFFF",
+					"highContrast": "#FFFFFF",
+					"highContrastLight": "#FFFFFF"
+				}
+			},
 			{
 				"id": "sourcestudio.files.stagedForeground",
 				"description": "Files view (tree layout): label of a file or folder whose changes are all staged.",

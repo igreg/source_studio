@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { GitRepository } from '../git/repository';
 import { Worktree } from '../git/types';
 import { RepoManager } from '../model/repoManager';
+import { onDidChangeViewTitles, viewTitle } from './viewTitle';
 
 export interface WorktreeNode {
   worktree: Worktree;
@@ -24,6 +25,7 @@ export class WorktreesView implements vscode.TreeDataProvider<WorktreeNode>, vsc
     this.disposables.push(
       this.treeView,
       repos.onDidChangeActive(() => this.refresh()),
+      onDidChangeViewTitles(() => this.refresh()),
       repos.onDidChangeStatus((r) => {
         if (r === repos.active) this.refresh();
       }),
@@ -37,7 +39,7 @@ export class WorktreesView implements vscode.TreeDataProvider<WorktreeNode>, vsc
 
   private refresh(): void {
     const repo = this.repos.active;
-    this.treeView.title = repo ? `Worktrees — ${repo.name}` : 'Worktrees';
+    this.treeView.title = viewTitle('Worktrees', repo);
     this._onDidChangeTreeData.fire(undefined);
   }
 

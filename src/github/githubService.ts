@@ -31,6 +31,10 @@ function enterpriseHosts(): string[] {
   return hosts;
 }
 
+function avatarKey(remote: RemoteInfo): string {
+  return `${remote.host}/${remote.owner}/${remote.repo}`.toLowerCase();
+}
+
 /**
  * Keeps PR + check status for every GitHub-backed repo. Data is pulled when a repo's
  * status changes (debounced, cached for a minute) so the Branches view can decorate
@@ -41,6 +45,9 @@ export class GitHubService implements vscode.Disposable {
   readonly onDidChange = this._onDidChange.event;
 
   private readonly data = new Map<string, RepoData>();
+  /** Author avatars by remote (`host/owner/repo`), then by email: a URL, or null for no GitHub account. */
+  private readonly avatarCache = new Map<string, Map<string, string | null>>();
+  private readonly avatarLoads = new Map<string, Promise<void>>();
   private readonly sessions = new Map<string, vscode.AuthenticationSession | undefined>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly disposables: vscode.Disposable[] = [];
@@ -83,6 +90,65 @@ export class GitHubService implements vscode.Disposable {
     if (!d) return undefined;
     for (const [k, v] of d.checks) if (sha.startsWith(k) || k.startsWith(sha)) return v;
     return undefined;
+  }
+
+  /** Avatars already known for `repo`'s GitHub remote, by author email (URLs only). */
+  cachedAvatars(repo: GitRepository): Map<string, string> {
+    const remote = this.data.get(repo.root)?.remote;
+    const cache = remote ? this.avatarCache.get(avatarKey(remote)) : undefined;
+    return new Map([...(cache ?? [])].filter((e): e is [string, string] => e[1] !== null));
+  }
+
+  /**
+   * Looks up the GitHub avatars of the authors of `commits` that aren't known yet, and resolves with every known
+   * avatar for them, by email. GitHub is asked by commit (it never sees the email), trying up to three of each
+   * author's commits, oldest first, as recent ones may not be pushed yet. Resolves empty when the repository isn't
+   * on GitHub, you aren't signed in, or GitHub integration is off.
+   */
+  async avatars(repo: GitRepository, commits: readonly { sha: string; email: string }[]): Promise<Map<string, string>> {
+    const d = await this.ensure(repo);
+    const client = await this.client(repo);
+    if (!d?.remote || !client) return new Map();
+    const key = avatarKey(d.remote);
+    let cache = this.avatarCache.get(key);
+    if (!cache) this.avatarCache.set(key, (cache = new Map()));
+
+    const pending = this.avatarLoads.get(key);
+    if (pending) await pending.catch(() => undefined);
+
+    const candidates = new Map<string, string[]>();
+    for (let i = commits.length - 1; i >= 0; i--) {
+      const { sha, email } = commits[i];
+      if (!email || cache.has(email)) continue;
+      const list = candidates.get(email) ?? [];
+      if (list.length < 3) candidates.set(email, [...list, sha]);
+    }
+    if (candidates.size) {
+      const load = (async () => {
+        const { owner, repo: name } = d.remote!;
+        let round = [...candidates].map(([email, shas]) => ({ email, shas }));
+        while (round.length) {
+          const asks = round.map((r) => ({ email: r.email, sha: r.shas[0] }));
+          for (let i = 0; i < asks.length; i += 100) {
+            const batch = asks.slice(i, i + 100);
+            const found = await client.commitAvatars(owner, name, batch.map((a) => a.sha));
+            for (const a of batch) if (found.has(a.sha)) cache!.set(a.email, found.get(a.sha)!);
+          }
+          // Authors whose commit GitHub didn't have: try their next one.
+          round = round.filter((r) => !cache!.has(r.email) && r.shas.length > 1).map((r) => ({ email: r.email, shas: r.shas.slice(1) }));
+        }
+      })();
+      this.avatarLoads.set(key, load);
+      try {
+        await load;
+      } catch (e) {
+        console.error('[sourcestudio] GitHub avatar lookup failed', e);
+      } finally {
+        this.avatarLoads.delete(key);
+      }
+    }
+    const emails = new Set(commits.map((c) => c.email));
+    return new Map([...cache].filter((e): e is [string, string] => emails.has(e[0]) && e[1] !== null));
   }
 
   async defaultBranch(repo: GitRepository): Promise<string> {
