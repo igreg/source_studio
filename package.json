@@ -181,6 +181,12 @@
 				"icon": "$(check)"
 			},
 			{
+				"command": "sourcestudio.commitWithGeneratedMessage",
+				"title": "Commit Staged with Generated Message",
+				"category": "Source Studio",
+				"icon": "$(sparkle)"
+			},
+			{
 				"command": "sourcestudio.push",
 				"title": "Push",
 				"category": "Source Studio",
@@ -735,6 +741,11 @@
 					"group": "navigation@1"
 				},
 				{
+					"command": "sourcestudio.commitWithGeneratedMessage",
+					"when": "view == sourcestudio.files && config.sourcestudio.commit.messageCommand",
+					"group": "navigation@1"
+				},
+				{
 					"command": "sourcestudio.stageAll",
 					"when": "view == sourcestudio.files",
 					"group": "navigation@2"
@@ -1243,6 +1254,11 @@
 				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
 			},
 			{
+				"command": "sourcestudio.commitWithGeneratedMessage",
+				"key": "shift+c",
+				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
+			},
+			{
 				"command": "sourcestudio.push",
 				"key": "shift+p",
 				"when": "focusedView =~ /^sourcestudio\\./ && !inputFocus"
@@ -1543,6 +1559,18 @@
 						"docs/pull_request_template.md"
 					],
 					"description": "Files (relative to the repository root) to pre-fill the commit description from, tried in order. git's commit.template setting always takes precedence."
+				},
+				"sourcestudio.commit.messageCommand": {
+					"type": "string",
+					"default": "",
+					"scope": "resource",
+					"markdownDescription": "Shell command that prints a commit message, used by **Commit Staged with Generated Message** (`C`). It runs at the repository root with the staged diff on stdin, and `SOURCESTUDIO_REPO_ROOT` and `SOURCESTUDIO_BRANCH` set. Its trimmed stdout becomes the message: the first line is the subject."
+				},
+				"sourcestudio.commit.confirmGeneratedMessage": {
+					"type": "boolean",
+					"default": true,
+					"scope": "resource",
+					"description": "Show the generated commit message, with Commit and Edit options, before committing."
 				},
 				"sourcestudio.github.enabled": {
 					"type": "boolean",

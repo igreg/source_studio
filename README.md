@@ -55,6 +55,7 @@ Keys work while a Source Studio view has focus and don't interfere with the edit
 | Key | Action |
 |---|---|
 | `c` | Commit (opens the commit panel) |
+| `C` | Commit staged files with a generated message (see below) |
 | `P` / `p` / `f` | Push / Pull / Fetch |
 | `z` / `Z` | Undo / Redo (reflog-based) |
 | `?` | Keymap |
@@ -120,6 +121,19 @@ Keys work while a Source Studio view has focus and don't interfere with the edit
 
 The description is pre-filled from, in order: git's `commit.template`, then the files in `sourcestudio.commit.templateFiles` (defaults cover `.gitmessage` and the common `pull_request_template.md` locations). The subject is seeded from the ticket key in the branch name, e.g. `feature/PLA-123-thing` → `PLA-123: `.
 
+### Generated commit messages
+
+`C` (or **Commit Staged with Generated Message**, the sparkle button in the Files view) commits the staged files with a message printed by a shell command of your choice. Set it in `sourcestudio.commit.messageCommand`, for example:
+
+```jsonc
+// An LLM CLI that reads the staged diff from stdin
+"sourcestudio.commit.messageCommand": "claude -p 'Write a conventional commit message for this diff. Print only the message.'"
+// Or your own script
+"sourcestudio.commit.messageCommand": "./scripts/commit-message.sh"
+```
+
+The command runs in a shell at the repository root, with the staged diff on stdin and `SOURCESTUDIO_REPO_ROOT` and `SOURCESTUDIO_BRANCH` in its environment. Its trimmed stdout is the message: the first line is the subject, the rest the description. Colour codes and a surrounding ` ``` ` fence are removed. If nothing is staged, you're offered Stage All first. The generated message is shown before committing, with **Commit** and **Edit…** (which opens it in the commit panel); set `sourcestudio.commit.confirmGeneratedMessage` to `false` to commit straight away. A non-zero exit or empty output stops the commit and shows the command's stderr.
+
 ## Resolving conflicts
 
 When a rebase, merge, cherry-pick, revert or stash apply stops on conflicts, the files appear in the Files view, marked `UU` in red (under **Conflicts** in the grouped layout).
@@ -180,6 +194,8 @@ Right-click a branch with a PR to copy its URL.
 | `sourcestudio.commit.templateFiles` | `.gitmessage`, `pull_request_template.md`, … | Commit-template files to try, relative to the repo root |
 | `sourcestudio.commit.branchPrefixPattern` | `(?:^\|/)([A-Z][A-Z0-9]+-\d+)` | Regex that pulls a ticket key from the branch name (empty to disable) |
 | `sourcestudio.commit.branchPrefixFormat` | `{match}: ` | How the key is inserted into the subject |
+| `sourcestudio.commit.messageCommand` | `""` | Shell command whose output is the commit message for `C` |
+| `sourcestudio.commit.confirmGeneratedMessage` | `true` | Show the generated message before committing |
 | `sourcestudio.github.enabled` | `true` | Show pull request and check status for branches |
 | `sourcestudio.github.remote` | `origin` | Which remote to treat as the GitHub repository |
 | `sourcestudio.github.enterpriseHosts` | `[]` | Extra GitHub Enterprise hostnames to treat as GitHub |

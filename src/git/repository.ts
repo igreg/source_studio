@@ -198,9 +198,13 @@ export class GitRepository implements vscode.Disposable {
     if (untracked.length) await this.run(['clean', '-f', '-q', '--', ...untracked]);
   }
 
-  async commit(message: string, opts: { amend?: boolean; noVerify?: boolean; signoff?: boolean } = {}): Promise<void> {
+  async commit(
+    message: string,
+    opts: { amend?: boolean; noVerify?: boolean; signoff?: boolean; cleanup?: 'strip' | 'whitespace' } = {},
+  ): Promise<void> {
     // --cleanup=strip drops '#' comment lines (from templates) the way an editor-based commit would.
-    const args = ['commit', '-F', '-', '--cleanup=strip'];
+    // 'whitespace' keeps them, for messages that never went through a template.
+    const args = ['commit', '-F', '-', `--cleanup=${opts.cleanup ?? 'strip'}`];
     if (opts.amend) args.push('--amend');
     if (opts.noVerify) args.push('--no-verify');
     if (opts.signoff) args.push('--signoff');
@@ -435,6 +439,11 @@ export class GitRepository implements vscode.Disposable {
       stdout = (await this.run(args)).stdout;
     }
     return stdout;
+  }
+
+  /** The full staged diff (HEAD→index), as `git diff --cached` prints it. */
+  async stagedDiff(): Promise<string> {
+    return (await this.run(['diff', '--cached', '--no-color', '--no-ext-diff'])).stdout;
   }
 
   /** Applies a `-U0` patch to the index (`cached`) or the worktree, optionally in reverse. */

@@ -9,6 +9,8 @@
 - The Files view selects the file in the active editor
 - New settings: `sourcestudio.files.layout` (`tree` or `grouped`, also switched from the view's title bar) and `sourcestudio.files.autoReveal`
 - New theme colours: `sourcestudio.files.stagedForeground`, `sourcestudio.files.partiallyStagedForeground`, `sourcestudio.files.conflictedForeground`
+- Commit Staged with Generated Message (`C`): commits the staged files with a message printed by `sourcestudio.commit.messageCommand`, which receives the staged diff on stdin
+- New settings: `sourcestudio.commit.messageCommand`, `sourcestudio.commit.confirmGeneratedMessage`
 - Fixed: `space` and the single-key actions in the Files, Branches, Worktrees and Stashes views acted on the last clicked row instead of the highlighted one
 - Fixed: clicking a file or a stash moved the keyboard focus to the diff, so the view's keys stopped working
 

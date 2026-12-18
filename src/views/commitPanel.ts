@@ -19,15 +19,20 @@ type InMessage =
 export class CommitPanel {
   private static current: CommitPanel | undefined;
 
-  static show(repos: RepoManager, repo: GitRepository, state: vscode.Memento, extensionUri: vscode.Uri): void {
+  /** `prefill` replaces whatever the panel would otherwise load (a saved draft, or template + branch prefix). */
+  static show(repos: RepoManager, repo: GitRepository, state: vscode.Memento, extensionUri: vscode.Uri, prefill?: Draft): void {
     if (CommitPanel.current) {
       CommitPanel.current.repo = repo;
+      CommitPanel.current.prefill = prefill;
       CommitPanel.current.panel.reveal();
       void CommitPanel.current.load();
       return;
     }
     CommitPanel.current = new CommitPanel(repos, repo, state, extensionUri);
+    CommitPanel.current.prefill = prefill;
   }
+
+  private prefill: Draft | undefined;
 
   private readonly panel: vscode.WebviewPanel;
   private readonly disposables: vscode.Disposable[] = [];
@@ -67,7 +72,9 @@ export class CommitPanel {
   /** Sends initial content: saved draft, else template + branch prefix. */
   private async load(): Promise<void> {
     this.panel.title = `Commit — ${this.repo.name}`;
-    const draft = this.state.get<Draft>(this.draftKey());
+    const draft = this.prefill ?? this.state.get<Draft>(this.draftKey());
+    if (this.prefill) await this.state.update(this.draftKey(), this.prefill);
+    this.prefill = undefined;
     let subject = draft?.subject ?? '';
     let body = draft?.body ?? '';
     if (!draft) {
